@@ -28,6 +28,11 @@ nav button{background:transparent;border:0;border-bottom:3px solid transparent;b
 .calc pre{font-size:30px;text-align:right;min-height:68px;color:var(--a);background:#050912;margin:6px 0;display:flex;align-items:flex-end;justify-content:flex-end}
 .keys{display:grid;grid-template-columns:repeat(6,1fr);gap:5px}.keys button{padding:13px 0;font-size:17px}.keys .s{font-size:13px;background:#101a2e}.keys .n{background:#26365a}.keys .o{background:#35486f;color:var(--b)}
 #pad{grid-template-columns:repeat(10,1fr);max-height:130px}#pad button{font-size:17px}body{padding-bottom:20px}body.pad{padding-bottom:140px}
+.m{font:italic 19px 'Cambria Math','STIX Two Math',Cambria,Georgia,serif;line-height:1.9}.m b{font-weight:400;font-style:normal}
+.fr{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;margin:0 3px;line-height:1.35}
+.fr>span:first-child{border-bottom:1.5px solid currentColor;padding:0 4px}.fr>span:last-child{padding:0 4px}
+.sq{border-top:1.5px solid currentColor;padding:0 2px}.m sub,.m sup{font-size:.7em;line-height:0}
+button small{font:12px system-ui,sans-serif;color:var(--b)}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/mathjs@12.4.3/lib/browser/math.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/nerdamer@1.1.13/all.min.js"></script>
@@ -77,6 +82,13 @@ const need=(o,n)=>{if(!o)throw Error(n+' tidak tersedia (CDN gagal dimuat)')};
 const pos=(...a)=>{if(a.some(x=>!(x>0)))throw Error('Dimensi/properti harus > 0')};
 function copy(t){const a=document.createElement('textarea');a.value=t;document.body.append(a);a.select();document.execCommand('copy');a.remove()}
 const U={L:{mm:.001,cm:.01,m:1,in:.0254,ft:.3048},F:{N:1,kN:1e3,lbf:4.448222},S:{Pa:1,kPa:1e3,MPa:1e6,GPa:1e9,psi:6894.757,ksi:6894757},A:{'mm²':1e-6,'cm²':1e-4,'m²':1,'in²':6.4516e-4},T:{'N·m':1,'kN·m':1e3,'lbf·ft':1.355818,'lbf·in':.1129848},G:{deg:1,rad:180/Math.PI}};
+const esc=t=>String(t).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+function lt(h){return h
+ .replace(/e\^\(([^)]*)\)/g,'e<sup>$1</sup>')
+ .replace(/([A-Za-z])_([A-Za-z0-9]+)/g,'$1<sub>$2</sub>')
+ .replace(/([σδεφθωαβγλμνρ])([A-Za-z0-9][A-Za-z0-9']*)/g,'$1<sub>$2</sub>')
+ .replace(/(?<![\w.<\/])([A-Za-z])(\d)(?![\d\w.])/g,'$1<sub>$2</sub>')}
+const fmtOut=t=>String(t).split('\n').map(l=>l[0]=='§'?pretty(l.slice(1)):lt(esc(l))).join('\n');
 const tabs={};
 function tab(name){
  if(tabs[name])return tabs[name];
@@ -88,12 +100,12 @@ function tab(name){
 function card(t,title,fields,run){
  const c=document.createElement('div');c.className='card';
  const opt=(a,d)=>a.map(o=>`<option ${o==d?'selected':''}>${o}</option>`).join('');
- c.innerHTML=`<h3>${title}</h3>`+fields.map(([k,l,d,u,n])=>`<label>${l}<span class="r">${u=='a'?`<textarea name="${k}" rows="4">${d}</textarea>`:u=='s'?`<select name="${k}">${opt(d,n)}</select>`:u=='r'?`<input type="range" name="${k}" min="-180" max="180" value="${d}">`:`<input name="${k}" value="${d}">`}${U[u]?`<select name="${k}_u">${opt(Object.keys(U[u]),n)}</select>`:''}</span></label>`).join('')+'<div class="bar"><button class="go">Hitung</button><button>Salin hasil</button><button>Reset</button></div><pre></pre><div></div>';
+ c.innerHTML=`<h3>${title}</h3>`+fields.map(([k,l,d,u,n])=>`<label>${/</.test(l)?l:lt(esc(l))}<span class="r">${u=='a'?`<textarea name="${k}" rows="4">${d}</textarea>`:u=='s'?`<select name="${k}">${opt(d,n)}</select>`:u=='r'?`<input type="range" name="${k}" min="-180" max="180" value="${d}">`:`<input name="${k}" value="${d}">`}${U[u]?`<select name="${k}_u">${opt(Object.keys(U[u]),n)}</select>`:''}</span></label>`).join('')+'<div class="bar"><button class="go">Hitung</button><button>Salin hasil</button><button>Reset</button></div><pre></pre><div></div>';
  const q=k=>c.querySelector(`[name="${k}"]`),out=c.querySelector('pre'),plot=c.lastChild,[go,cp,rs]=c.querySelectorAll('button');
  const init=fields.map(x=>q(x[0]).value);
- go.onclick=()=>{try{const v={};for(const [k,l,,u] of fields){v[k]=q(k).value;if(U[u])v[k]=num(v[k])*U[u][q(k+'_u').value]}out.textContent=run(v,plot)}catch(e){out.textContent='⚠ '+e.message}};
- cp.onclick=()=>copy(out.textContent);
- rs.onclick=()=>{fields.forEach((x,i)=>q(x[0]).value=init[i]);out.textContent='';plot.innerHTML=''};
+ go.onclick=()=>{try{const v={};for(const [k,l,,u] of fields){v[k]=q(k).value;if(U[u])v[k]=num(v[k])*U[u][q(k+'_u').value]}const t=run(v,plot);out.dataset.raw=String(t).replace(/^§/gm,'');out.innerHTML=fmtOut(t)}catch(e){out.dataset.raw='';out.textContent='⚠ '+e.message}};
+ cp.onclick=()=>copy(out.dataset.raw||out.textContent);
+ rs.onclick=()=>{fields.forEach((x,i)=>q(x[0]).value=init[i]);out.textContent='';out.dataset.raw='';plot.innerHTML=''};
  c.onkeydown=e=>{if(e.key=='Enter'&&e.target.tagName=='INPUT')go.click()};
  c.oninput=e=>{if(e.target.type=='range')go.click()};
  tab(t).append(c);return c;
@@ -239,18 +251,45 @@ function drawLib(){
  list.innerHTML='';
  for(const [n,eq,d] of [...base,...custom]){
   if(!(n+' '+eq).toLowerCase().includes(find.value.toLowerCase()))continue;
-  const b=document.createElement('button');b.textContent=n+': '+eq;b.style.cssText='display:block;width:100%;text-align:left;margin-top:4px;white-space:normal';b.onclick=()=>open(n,eq,d);list.append(b);
+  const b=document.createElement('button');b.innerHTML='<small>'+esc(n)+'</small><br>'+pretty(eq);b.style.cssText='display:block;width:100%;text-align:left;margin-top:4px;white-space:normal';b.onclick=()=>open(n,eq,d);list.append(b);
  }
+}
+function nm(n){
+ if(n=='pi')return '<i>π</i>';
+ if(n.includes('_')){const [b,...r]=n.split('_');return `<i>${esc(b)}</i><sub>${esc(r.join('_'))}</sub>`}
+ const m=n.match(/^([\p{L}])(.+)$/u);
+ if(m&&(/^\d+$/.test(m[2])||(/\p{Script=Greek}/u.test(m[1])&&m[1]!='Δ'&&/^[A-Za-z0-9]+$/.test(m[2]))))return `<i>${m[1]}</i><sub>${m[2]}</sub>`;
+ return `<i>${esc(n)}</i>`;
+}
+function tx(n){
+ const un=x=>x.type=='ParenthesisNode'?un(x.content):x,k=n.type;
+ if(k=='ConstantNode')return `<b>${n.value}</b>`;
+ if(k=='SymbolNode')return nm(n.name);
+ if(k=='ParenthesisNode')return '('+tx(n.content)+')';
+ if(k=='FunctionNode'){const a=n.args.map(tx).join(', ');return n.name=='sqrt'?`√<span class="sq">${tx(un(n.args[0]))}</span>`:n.name=='exp'?`e<sup>${tx(un(n.args[0]))}</sup>`:`<b>${n.name}</b>(${a})`}
+ if(k=='OperatorNode'){const [a,b]=n.args,f=n.fn;
+  if(f=='divide')return `<span class="fr"><span>${tx(un(a))}</span><span>${tx(un(b))}</span></span>`;
+  if(f=='pow')return (a.type=='OperatorNode'?'('+tx(a)+')':tx(a))+`<sup>${tx(un(b))}</sup>`;
+  if(f=='multiply')return tx(a)+(b.type=='ConstantNode'?' × ':'&#8202;')+tx(b);
+  if(f=='add')return tx(a)+' + '+tx(b);
+  if(f=='subtract')return tx(a)+' − '+tx(b);
+  if(f=='unaryMinus')return '−'+tx(a);
+ }
+ return esc(n.toString());
+}
+function pretty(eq){
+ try{if(!M)throw 0;return '<span class="m">'+eq.split('=').map(x=>tx(M.parse(x))).join(' = ')+'</span>'}
+ catch(e){return '<span class="m">'+esc(eq).replace(/\*/g,'·').replace(/\^(\w+)/g,'<sup>$1</sup>')+'</span>'}
 }
 function open(n,eq,d){
  const keys=names(eq);solver?.remove();
- solver=card('Rumus',n.replace(/</g,''),keys.map(k=>[k,k+' (kosongkan jika dicari)',(d||'').split(',').map(p=>p.split('=')).find(p=>p[0]==k)?.[1]||'','t']),v=>{
+ solver=card('Rumus',esc(n)+'<div>'+pretty(eq)+'</div>',keys.map(k=>[k,nm(k)+' (kosongkan jika dicari)',(d||'').split(',').map(p=>p.split('=')).find(p=>p[0]==k)?.[1]||'','t']),v=>{
   const [l,r]=eq.split('='),known={},un=[];
   for(const k of keys)v[k].trim()?known[k]=num(v[k]):un.push(k);
   const at=(s,x)=>num(s,{...known,...x});
-  const sub=s=>M?M.simplify(M.parse(s).transform(a=>a.isSymbolNode&&a.name in known?new M.ConstantNode(known[a.name]):a),{},{exactFractions:false}).toString():s.replace(/(?<![\p{L}\p{N}_.])[\p{L}_][\p{L}\p{N}_]*/gu,a=>a in known?known[a]:a);
+  const sub=s=>(x=>x)(M?M.simplify(M.parse(s).transform(a=>a.isSymbolNode&&a.name in known?new M.ConstantNode(known[a.name]):a),{},{exactFractions:false}).toString():s.replace(/(?<![\p{L}\p{N}_.])[\p{L}_][\p{L}\p{N}_]*/gu,a=>a in known?known[a]:a));
   if(!un.length)return `Kiri = ${f(at(l))}\nKanan = ${f(at(r))}`;
-  let out=`${sub(l)} = ${sub(r)}`;
+  let out='§'+sub(l)+' = '+sub(r);
   if(un.length==1){
    const k=un[0],F=x=>{try{return at(l,{[k]:x})-at(r,{[k]:x})}catch(e){return NaN}};
    const g=[];for(let p=-12;p<=14;p+=.25)g.push(10**p);
@@ -265,7 +304,7 @@ function open(n,eq,d){
   for(const [a,b] of [[l,r],[r,l]]){
    if(names(a).some(k=>un.includes(k))===false){try{
     const t=un.map((_,i)=>i+2),one=Object.fromEntries(un.map(k=>[k,1])),c=at(b,one),y=at(b,Object.fromEntries(un.map((k,i)=>[k,t[i]])));
-    if(c&&Math.abs(y-c*t.reduce((p,x)=>p*x,1))<1e-9*Math.abs(y))out+=`\n${un.join(' * ')} = ${f(at(a)/c)}`;
+    if(c&&Math.abs(y-c*t.reduce((p,x)=>p*x,1))<1e-9*Math.abs(y))out+='\n§'+un.join('*')+' = '+f(at(a)/c);
    }catch(e){}}
   }
   return out;
@@ -278,7 +317,7 @@ drawLib();
 /* CAS */
 card('CAS','Aljabar & kalkulus simbolik (trigonometri dalam radian)',[['x','Ekspresi','x^2-5*x+6','t'],['op','Operasi',['simplify','expand','factor','turunan','integral'],'s'],['v','Variabel','x','t'],['n','Orde turunan','1','t']],v=>{
  need(window.nerdamer,'CAS');
- return nerdamer(v.op=='turunan'?`diff(${v.x},${v.v},${parseInt(v.n)||1})`:v.op=='integral'?`integrate(${v.x},${v.v})`:`${v.op}(${v.x})`).toString()+(v.op=='integral'?' + C':'');
+ return '§'+nerdamer(v.op=='turunan'?`diff(${v.x},${v.v},${parseInt(v.n)||1})`:v.op=='integral'?`integrate(${v.x},${v.v})`:`${v.op}(${v.x})`).toString()+(v.op=='integral'?' + C':'');
 });
 card('CAS','Sistem persamaan (Newton)',[['e','Satu persamaan per baris','x+y+z=6\n2*y+5*z=-4\n2*x+5*y-z=27','a'],['g','Tebakan awal (semua variabel)','1','t']],v=>{
  const eq=v.e.trim().split('\n').map(s=>{const [l,r='0']=s.split('=');return `(${l})-(${r})`}),k=names(eq.join(' ')).filter(n=>!(n in vars)&&n!='g'&&n!='R');
@@ -323,9 +362,9 @@ function rk4(F,x0,y0,x1){const h=(x1-x0)/400,X=[x0],Y=[y0[0]];let x=x0,y=y0;cons
  for(let i=0;i<400;i++){const a=F(x,y),b=F(x+h/2,ad(y,a,h/2)),c=F(x+h/2,ad(y,b,h/2)),d=F(x+h,ad(y,c,h));y=y.map((v,j)=>v+h*(a[j]+2*b[j]+2*c[j]+d[j])/6);x+=h;X.push(x);Y.push(y[0])}return[X,Y]}
 function odePlot(F,x0,y0,v,div){const L=rk4(F,x0,y0,num(v.lo)),R=rk4(F,x0,y0,num(v.hi));plot(div,[{x:[...L[0].reverse(),...R[0]],y:[...L[1].reverse(),...R[1]],name:'y(x)'}])}
 const rng=[['lo','x minimum plot','0','t'],['hi','x maksimum plot','5','t']];
-card('ODE','Orde 1: dy/dx = f(x, y)',[['f','f(x,y)','x-y','t'],['x0','x0','0','t'],['y0','y(x0)','1','t'],...rng],(v,d)=>{
+card('ODE','Orde 1: <span class="m"><span class="fr"><span>dy</span><span>dx</span></span> = f(x, y)</span>',[['f','f(x,y)','x-y','t'],['x0','x0','0','t'],['y0','y(x0)','1','t'],...rng],(v,d)=>{
  const F=(x,y)=>[num(v.f,{x,y:y[0]})],x0=num(v.x0),y0=[num(v.y0)],e=rk4(F,x0,y0,num(v.hi));odePlot(F,x0,y0,v,d);return `Solusi numerik RK4\ny(${v.hi}) ≈ ${f(e[1].at(-1))}`});
-card('ODE',"a y'' + b y' + c y = g(x)  (isi a=0 untuk linear orde 1)",[['a','a','1','t'],['b','b','3','t'],['c','c','2','t'],['g','g(x)','0','t'],['x0','x0','0','t'],['y0','y(x0)','1','t'],['d0',"y'(x0)",'0','t'],...rng],(v,div)=>{
+card('ODE',"a y″ + b y′ + c y = g(x)  (isi a=0 untuk linear orde 1)",[['a','a','1','t'],['b','b','3','t'],['c','c','2','t'],['g','g(x)','0','t'],['x0','x0','0','t'],['y0','y(x0)','1','t'],['d0',"y′(x0)",'0','t'],...rng],(v,div)=>{
  const a=num(v.a),b=num(v.b),c=num(v.c),x0=num(v.x0),y0=v.y0.trim()?num(v.y0):null,d0=v.d0.trim()?num(v.d0):null,G=x=>num(v.g,{x});
  const cst=!/\bx\b/.test(v.g),yp=cst&&c?G(0)/c:0,ok=cst&&(c||!G(0));let s='';
  if(a){const D=b*b-4*a*c,p=-b/2/a,q=Math.sqrt(Math.abs(D))/2/Math.abs(a);
@@ -374,7 +413,7 @@ card('Mekanika','2 segmen, kedua ujung jepit (statis tak tentu)',[['P','P di tit
 card('Mekanika','Torsi & daya poros',[['T','T','500','T','N·m'],['D','Diameter luar','40','L','mm'],['d','Diameter dalam','0','L','mm'],['L','Panjang','1','L','m'],['n','Putaran (rpm)','1500','t']],v=>{
  pos(v.D,v.D-v.d,mp('G'));const J=Math.PI*(v.D**4-v.d**4)/32,t=v.T*v.D/2/J,ph=v.T*v.L/J/mp('G');
  return `J = ${f(J*1e12)} mm⁴\nτmax = ${MPa(t)}\nφ = ${f(ph)} rad = ${f(ph*180/Math.PI)}°\nDaya = ${f(v.T*num(v.n)*Math.PI/30/1000)} kW`+warn(t,.5)});
-card('Mekanika','Lentur & geser transversal',[['s','Penampang',['persegi','lingkaran','pipa','I','T'],'s'],['b','b (lebar / flens)','100','L','mm'],['h','h (tinggi / diameter luar)','200','L','mm'],['tw','tw (web) / tebal pipa','10','L','mm'],['tf','tf (flens)','15','L','mm'],['M','M','20','T','kN·m'],['V','V','30','F','kN']],v=>{
+card('Mekanika','Lentur & geser transversal',[['s','Penampang',['persegi','lingkaran','pipa','I','T'],'s'],['b','b (lebar / flens)','100','L','mm'],['h','h (tinggi / diameter luar)','200','L','mm'],['tw','t_w (web) / tebal pipa','10','L','mm'],['tf','t_f (flens)','15','L','mm'],['M','M','20','T','kN·m'],['V','V','30','F','kN']],v=>{
  const {s,b,h,tw,tf}=v;let I,Q,t,c=h/2,yb=h/2;pos(h);
  if(s=='lingkaran'||s=='pipa'){const d=s=='pipa'?h-2*tw:0;if(s=='pipa')pos(tw,d);I=Math.PI*(h**4-d**4)/64;Q=(h**3-d**3)/12;t=h-d}
  else{pos(b);if(s!='persegi')pos(tw,tf,h-(s=='I'?2:1)*tf);
@@ -391,7 +430,7 @@ const mohr=card('Mekanika','Transformasi tegangan & Lingkaran Mohr',[['x','σx',
  const k=110/(R||1),P=(s,t)=>[200+(s-C)*k,150+t*k];
  const dot=(s,t,col,n)=>{const [a,b]=P(s,t);return `<circle cx="${a}" cy="${b}" r="6" fill="${col}"><title>${n}: (${f(s/1e6)}, ${f(t/1e6)}) MPa</title></circle><text x="${a+8}" y="${b-6}" fill="${col}">${n}</text>`};
  const line=(a,b,col)=>`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${col}"/>`;
- d.innerHTML=`<svg viewBox="0 0 400 300">${line([0,150],[400,150],'#567')}<circle cx="200" cy="150" r="${R*k}" fill="none" stroke="#6fd3ff" stroke-width="2"/>${line(P(v.x,v.t),P(v.y,-v.t),'#ffb454')}${line(P(sx,tx),P(2*C-sx,-tx),'#b9ffce')}${dot(v.x,v.t,'#ffb454','X')}${dot(v.y,-v.t,'#ffb454','Y')}${dot(sx,tx,'#b9ffce','θ')}${dot(s1,0,'#fff','σ1')}${dot(s2,0,'#fff','σ2')}<text x="6" y="290" fill="#89a">σ ke kanan, τ positif ke bawah</text></svg>`;
+ d.innerHTML=`<svg viewBox="0 0 400 300">${line([0,150],[400,150],'#567')}<circle cx="200" cy="150" r="${R*k}" fill="none" stroke="#6fd3ff" stroke-width="2"/>${line(P(v.x,v.t),P(v.y,-v.t),'#ffb454')}${line(P(sx,tx),P(2*C-sx,-tx),'#b9ffce')}${dot(v.x,v.t,'#ffb454','X')}${dot(v.y,-v.t,'#ffb454','Y')}${dot(sx,tx,'#b9ffce','θ')}${dot(s1,0,'#fff','σ₁')}${dot(s2,0,'#fff','σ₂')}<text x="6" y="290" fill="#89a">σ ke kanan, τ positif ke bawah</text></svg>`;
  const abs=Math.max(Math.abs(s1-s2),Math.abs(s1),Math.abs(s2))/2;
  return `σ1 = ${MPa(s1)}, σ2 = ${MPa(s2)}\nτmax sebidang = ${MPa(R)}\nτmax absolut = ${MPa(abs)}\nθp1 = ${f(Math.atan2(v.t,h)*90/Math.PI)}°\nθ = ${q}°: σx' = ${MPa(sx)}, σy' = ${MPa(2*C-sx)}, τx'y' = ${MPa(tx)}`+warn(2*abs)});
 
@@ -519,7 +558,7 @@ bc.innerHTML=`<h3>3D Beam & Member Builder (Euler–Bernoulli, bidang x–y)</h3
 <div class="bar"><button data-v="-35,25">Isometrik</button><button data-v="0,0">Samping</button><button data-v="0,90">Atas</button><button data-v="90,0,6">Penampang</button></div>
 <label>Panjang L (m)<span class="r"><input id="bL" value="6"></span></label>
 <label>Penampang<span class="r"><select id="bs">${['persegi','lingkaran','pipa','kotak','I','T'].map(o=>`<option>${o}</option>`).join('')}</select></span></label>
-<label>b, h, t (web/dinding), tf dalam mm<span class="r"><input id="bd" value="100 200 10 15"></span></label>
+<label>b, h, t<sub>w</sub> (web/dinding), t<sub>f</sub> dalam mm<span class="r"><input id="bd" value="100 200 10 15"></span></label>
 <label>Tumpuan: jenis x[m] (fixed, pin, roller)<span class="r"><textarea id="bsup" rows="3">pin 0
 roller 6</textarea></span></label>
 <label>Beban: P gaya[kN] x[m] sudut[°, 90=ke bawah] | W w1 w2[kN/m] x1 x2 | M momen[kN·m, ccw +] x<span class="r"><textarea id="bld" rows="4">P 20 2 90
@@ -579,7 +618,7 @@ function run(){
  const m=model(),{I,Q,w,c,A,J,yb}=m.sc,r=fe(m.L,m.sup,m.ld,mp('E')*I),mx=a=>a.reduce((p,v)=>Math.abs(v[1])>Math.abs(p[1])?v:p);
  const V=mx(r.V),Mo=mx(r.M),d=mx(r.d),sg=Mo[1]*c/I,ta=V[1]*Q/I/w;
  $('#bo').textContent=`Properti: A = ${f(A*1e6)} mm², ȳ = ${mm(yb)}, I = ${f(I*1e12)} mm⁴, Q = ${f(Q*1e9)} mm³, J ≈ ${f(J*1e12)} mm⁴\n\nReaksi:\n`+r.R.map(s=>`${s.t} x=${f(s.x)} m: Ry = ${f(s.Fy/1e3)} kN`+(s.t=='fixed'?`, Mz = ${f(s.Mz/1e3)} kN·m`:'')).join('\n')+`\n\n|V|max = ${f(Math.abs(V[1])/1e3)} kN (x=${f(V[0])} m)\n|M|max = ${f(Math.abs(Mo[1])/1e3)} kN·m (x=${f(Mo[0])} m)\nσmax = ${MPa(sg)}\nτmax = ${MPa(ta)}\nδmax = ${f(d[1])} mm (x=${f(d[0])} m)`+warn(sg)+warn(ta,.5);
- $('#bch').innerHTML=chart(r.V.map(p=>p[0]),r.V.map(p=>p[1]/1e3),'SFD','kN')+chart(r.M.map(p=>p[0]),r.M.map(p=>p[1]/1e3),'BMD','kN·m')+chart(r.d.map(p=>p[0]),r.d.map(p=>p[1]),'Lendutan','mm');
+ $('#bo').innerHTML=lt(esc($('#bo').textContent));$('#bch').innerHTML=chart(r.V.map(p=>p[0]),r.V.map(p=>p[1]/1e3),'SFD','kN')+chart(r.M.map(p=>p[0]),r.M.map(p=>p[1]/1e3),'BMD','kN·m')+chart(r.d.map(p=>p[0]),r.d.map(p=>p[1]),'Lendutan','mm');
  redraw();
 }
 let yaw=-35,pitch=25,zm=1;const cv=$('#bv');
