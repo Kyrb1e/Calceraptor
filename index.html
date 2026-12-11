@@ -20,17 +20,24 @@ svg{width:100%;background:#050912}
 #pad{position:fixed;bottom:0;left:0;right:0;background:var(--p);border-top:1px solid var(--l);display:grid;grid-template-columns:repeat(8,1fr);gap:3px;padding:4px 4px calc(4px + env(safe-area-inset-bottom));max-height:290px;overflow:auto;z-index:3}
 #pad button{padding:7px 0;background:var(--bg);font-size:13px}
 #pad.off{display:none}
+[hidden]{display:none!important}
+header .top{display:flex;gap:8px;align-items:center;margin-bottom:4px}header b{flex:1;color:var(--b);font-size:17px}
+.seg{display:flex}.seg button{border-radius:0;padding:6px 10px}.seg button:first-child{border-radius:6px 0 0 6px}.seg button:last-child{border-radius:0 6px 6px 0}
+nav button{background:transparent;border:0;border-bottom:3px solid transparent;border-radius:0;padding:8px 12px}nav button.on{background:transparent;color:var(--a);border-bottom-color:var(--a)}
+.calc{max-width:460px;width:100%;margin:auto}.calc input{width:100%;font-size:20px;background:#050912;text-align:right}
+.calc pre{font-size:30px;text-align:right;min-height:68px;color:var(--a);background:#050912;margin:6px 0;display:flex;align-items:flex-end;justify-content:flex-end}
+.keys{display:grid;grid-template-columns:repeat(6,1fr);gap:5px}.keys button{padding:13px 0;font-size:17px}.keys .s{font-size:13px;background:#101a2e}.keys .n{background:#26365a}.keys .o{background:#35486f;color:var(--b)}
+#pad{grid-template-columns:repeat(10,1fr);max-height:130px}#pad button{font-size:17px}body{padding-bottom:20px}body.pad{padding-bottom:140px}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/mathjs@12.4.3/lib/browser/math.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/nerdamer@1.1.13/all.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
 </head><body>
-<header><nav id="nav"></nav><div class="bar">
-<select id="ang"><option>RAD</option><option>DEG</option><option>GRAD</option></select>
+<header><div class="top"><b>Kalkulator Teknik</b><div class="seg" id="seg"><button class="on">RAD</button><button>DEG</button><button>GRAD</button></div><button id="kb" title="Simbol Yunani">Σ</button><button id="gear" title="Format hasil">⚙</button></div><nav id="nav"></nav>
+<div class="bar" id="fmt" hidden><select id="ang"><option>RAD</option><option>DEG</option><option>GRAD</option></select>
 <select id="form"><option>Desimal</option><option>Pecahan</option><option>Eksak</option></select>
 <select id="pm"><option value="s">Angka penting</option><option value="d">Desimal</option></select>
-<input id="pr" type="number" value="8" min="0" max="15" style="width:64px">
-<button id="kb">⌨ Keypad</button></div></header>
+<input id="pr" type="number" value="8" min="0" max="15" style="width:64px"></div></header>
 <main id="main"></main><div id="pad" class="off"></div>
 <script>
 'use strict';
@@ -41,7 +48,7 @@ let vars=load('vars',{}),hist=load('hist',[]),custom=load('rumus',[]),last;
 function scope(extra){
  const m=$('#ang').value,K=m=='DEG'?Math.PI/180:m=='GRAD'?Math.PI/200:1,X=M||Math;
  const mul=(a,b)=>M?M.multiply(a,b):a*b;
- const s={g:9.81,R:8.314,phi:(1+Math.sqrt(5))/2,ln:x=>X.log(x)};
+ const s={π:Math.PI,g:9.81,R:8.314,phi:(1+Math.sqrt(5))/2,ln:x=>X.log(x)};
  for(const f of ['sin','cos','tan'])s[f]=x=>X[f](mul(x,K));
  s.sec=x=>1/Math.cos(x*K);s.csc=x=>1/Math.sin(x*K);s.cot=x=>1/Math.tan(x*K);
  for(const f of ['asin','acos','atan'])s[f]=s['arc'+f.slice(1)]=x=>mul(X[f](x),1/K);
@@ -111,15 +118,19 @@ function rref(A){
 const mat=s=>{const m=s.trim().split(/[\n;]+/).map(r=>r.trim().split(/[\s,]+/).map(x=>num(x)));if(m.some(r=>r.length!=m[0].length))throw Error('Panjang baris matriks tidak sama');return m};
 const show=m=>m.map(r=>r.map(f).join('   ')).join('\n');
 const RES='sin cos tan sec csc cot asin acos atan atan2 sinh cosh tanh sqrt cbrt abs exp log log10 ln nthRoot pi e'.split(' ');
-const names=s=>[...new Set(s.match(/\b[A-Za-z_]\w*/g)||[])].filter(n=>!RES.includes(n));
+const names=s=>[...new Set(s.match(/(?<![\p{L}\p{N}_.])[\p{L}_][\p{L}\p{N}_]*/gu)||[])].filter(n=>!RES.includes(n));
 
 /* Kalkulator */
-const calc=card('Kalkulator','Kalkulator ilmiah',[['x','Ekspresi (a = 5 menyimpan variabel global)','','t']],v=>{
- const m=v.x.match(/^\s*([A-Za-z_]\w*)\s*=(?!=)(.+)$/),x=m?m[2]:v.x,r=ev(x);
- let h;if($('#form').value=='Eksak'&&window.nerdamer&&($('#ang').value=='RAD'||!/sin|cos|tan/.test(x)))h=nerdamer(x,vars).toString();else h=f(r);
- if(m){vars[m[1]]=String(r);save('vars',vars)}
- hist.unshift([v.x,h]);hist=hist.slice(0,30);save('hist',hist);drawHist();return h;
-});
+const calc=document.createElement('div');calc.className='card calc';
+calc.innerHTML='<input placeholder="ketik atau tekan tombol" inputmode="none" autocomplete="off"><pre>0</pre><div class="keys"></div>';
+tab('Kalkulator').append(calc);
+function exec(){const inp=calc.querySelector('input'),pre=calc.querySelector('pre');
+ try{const x=inp.value,m=x.match(/^\s*([\p{L}_][\p{L}\p{N}_]*)\s*=(?!=)(.+)$/u),e=m?m[2]:x,r=ev(e);let h;
+  if($('#form').value=='Eksak'&&window.nerdamer&&($('#ang').value=='RAD'||!/sin|cos|tan/.test(e)))h=nerdamer(e,vars).toString();else h=f(r);
+  if(m)vars[m[1]]=String(r);if(typeof r=='number')vars.ans=String(r);save('vars',vars);
+  hist.unshift([x,h]);hist=hist.slice(0,30);save('hist',hist);pre.textContent=h;drawHist();
+ }catch(err){pre.textContent='⚠ '+err.message}}
+calc.querySelector('input').onkeydown=e=>{if(e.key=='Enter')exec()};
 const side=document.createElement('div');side.className='card';tab('Kalkulator').append(side);
 function drawHist(){
  side.innerHTML='<h3>Riwayat & variabel</h3><button>Hapus semua</button><pre></pre>';
@@ -136,24 +147,108 @@ card('Kalkulator','Konverter satuan',[['x','Nilai','1','t'],['u','Dari',Object.v
 });
 
 /* Pustaka rumus */
-const base=[['Gas ideal (kimia)','P*V=n*R*T'],['Hukum Ohm (fisika)','V=I*R'],['Energi kinetik (fisika)','Ek=0.5*m*v^2'],['Hukum Newton II','F=m*a'],['GLBB jarak','s=v0*t+0.5*a*t^2'],['Molaritas (kimia)','M=n/V'],['Luas lingkaran (matematika)','A=pi*r^2'],['Pythagoras','c^2=a^2+b^2'],['Tegangan normal (teknik)','sigma=P/A'],['Deformasi aksial','delta=P*L/(A*E)'],['Tegangan puntir','tau=T*c/J'],['Tegangan lentur','sigma=M*y/I'],['Lendutan kantilever, beban ujung','vmax=P*L^3/(3*E*I)'],['Lendutan balok sederhana, beban tengah','vmax=P*L^3/(48*E*I)'],['Lendutan balok sederhana, beban merata','vmax=5*w*L^4/(384*E*I)']];
+const base=`Fisika · GLBB kecepatan|v=v0+a*t
+Fisika · GLBB v²|v^2=v0^2+2*a*s
+Fisika · GLBB jarak|s=v0*t+0.5*a*t^2
+Fisika · jangkauan proyektil|R=v0^2*sin(2*θ)/g|g=9.81
+Fisika · tinggi maks proyektil|H=v0^2*sin(θ)^2/(2*g)|g=9.81
+Fisika · Hukum Newton II|F=m*a
+Fisika · gaya gesek|f=μ*N
+Fisika · gaya pegas (Hooke)|F=k*x
+Fisika · gravitasi Newton|F=G*m1*m2/r^2|G=6.674e-11
+Fisika · gaya sentripetal|F=m*v^2/r
+Fisika · energi kinetik|E_k=0.5*m*v^2
+Fisika · energi potensial|E_p=m*g*h|g=9.81
+Fisika · usaha|W=F*d*cos(θ)
+Fisika · daya|P=W/t
+Fisika · energi pegas|E=0.5*k*x^2
+Fisika · momentum|p=m*v
+Fisika · impuls|J=F*Δt
+Fisika · torsi|τ=r*F*sin(θ)
+Fisika · energi rotasi|E_r=0.5*I*ω^2
+Fisika · cepat rambat gelombang|v=λ*f
+Fisika · periode|T=1/f
+Fisika · tekanan|P=F/A
+Fisika · tekanan hidrostatik|P=ρ*g*h|g=9.81
+Fisika · kontinuitas fluida|A1*v1=A2*v2
+Fisika · massa jenis|ρ=m/V
+Fisika · Bernoulli (ketinggian sama)|P1+0.5*ρ*v1^2=P2+0.5*ρ*v2^2
+Listrik · Hukum Ohm|V=I*R
+Listrik · daya listrik|P=V*I
+Listrik · hukum Coulomb|F=k*q1*q2/r^2|k=8.988e9
+Listrik · kapasitor|Q=C*V
+Listrik · resistor seri|R_t=R1+R2
+Listrik · resistor paralel|1/R_t=1/R1+1/R2
+Termal · kalor|Q=m*c*ΔT
+Termal · pemuaian panjang|ΔL=α*L0*ΔT
+Termal · efisiensi Carnot|η=1-T_c/T_h
+Modern · energi foton|E=h*f|h=6.626e-34
+Modern · E = mc²|E=m*c^2|c=299792458
+Kimia · gas ideal|P*V=n*R*T|R=8.314
+Kimia · molaritas|M=n/V
+Kimia · pengenceran|M1*V1=M2*V2
+Kimia · pH|pH=-log10(H)
+Kimia · mol dari massa|n=m/M_r
+Kimia · Arrhenius|k=A*exp(-E_a/(R*T))|R=8.314
+Kimia · energi bebas Gibbs|ΔG=ΔH-T*ΔS
+Matematika · luas lingkaran|A=π*r^2
+Matematika · volume bola|V=4/3*π*r^3
+Matematika · Pythagoras|c^2=a^2+b^2
+Matematika · diskriminan|D=b^2-4*a*c
+Matematika · akar kuadrat x₁|x=(-b+sqrt(b^2-4*a*c))/(2*a)
+Matematika · aturan cosinus|c^2=a^2+b^2-2*a*b*cos(γ)
+Matematika · deret aritmetika|S=n/2*(2*a+(n-1)*d)
+Matematika · bunga majemuk|A=P*(1+r/n)^(n*t)
+Hibbeler · tegangan normal|σ=P/A
+Hibbeler · deformasi aksial|δ=P*L/(A*E)
+Hibbeler · regangan normal|ε=δ/L
+Hibbeler · Hukum Hooke|σ=E*ε
+Hibbeler · deformasi termal|δ_T=α*ΔT*L
+Hibbeler · tegangan geser rata-rata|τ=V/A
+Hibbeler · Hooke geser|τ=G*γ
+Hibbeler · modulus geser|G=E/(2*(1+ν))
+Hibbeler · rasio Poisson|ν=-ε_lat/ε_long
+Hibbeler · energi regangan aksial|U=P^2*L/(2*A*E)
+Hibbeler · tegangan puntir|τ=T*c/J
+Hibbeler · sudut puntir|φ=T*L/(J*G)
+Hibbeler · J poros pejal|J=π*c^4/2
+Hibbeler · daya poros|P=T*ω
+Hibbeler · tegangan lentur|σ=M*y/I
+Hibbeler · I persegi panjang|I=b*h^3/12
+Hibbeler · I lingkaran|I=π*d^4/64
+Hibbeler · tegangan geser transversal|τ=V*Q/(I*t)
+Hibbeler · lendutan kantilever, beban ujung|v_max=P*L^3/(3*E*I)
+Hibbeler · lendutan kantilever, merata|v_max=w*L^4/(8*E*I)
+Hibbeler · lendutan balok sederhana, beban tengah|v_max=P*L^3/(48*E*I)
+Hibbeler · lendutan balok sederhana, merata|v_max=5*w*L^4/(384*E*I)
+Hibbeler · beban kritis Euler|P_cr=π^2*E*I/(K*L)^2
+Hibbeler · tegangan kritis kolom|σ_cr=π^2*E/(K*L/r)^2
+Hibbeler · bejana silinder (hoop)|σ_h=p*r/t
+Hibbeler · bejana silinder (aksial)|σ_a=p*r/(2*t)
+Hibbeler · bejana bola|σ=p*r/(2*t)
+Hibbeler · tegangan utama σ₁|σ_1=(σx+σy)/2+sqrt(((σx-σy)/2)^2+τxy^2)
+Hibbeler · tegangan geser maks sebidang|τ_max=sqrt(((σx-σy)/2)^2+τxy^2)
+Hibbeler · pusat Lingkaran Mohr|σ_avg=(σx+σy)/2
+Hibbeler · sudut bidang utama|θp=0.5*atan2(2*τxy,σx-σy)
+Hibbeler · von Mises (2D)|σ_vm=sqrt(σ1^2-σ1*σ2+σ2^2)
+Hibbeler · faktor keamanan|FS=σ_Y/σ`.split('\n').map(l=>l.split('|'));
 const lib=document.createElement('div');lib.className='card';lib.innerHTML='<h3>Pustaka rumus</h3><label>Cari nama, kategori, atau simbol<span class="r"><input></span></label><div></div><label>Rumus kustom<span class="r"><input placeholder="y=m*x+c"><button>Tambah</button></span></label>';
 tab('Rumus').append(lib);
-const [find,add]=lib.querySelectorAll('input'),list=lib.querySelector('div');let solver;
+const [find,add]=lib.querySelectorAll('input'),list=lib.querySelector('div');let solver;list.style.cssText='max-height:55vh;overflow:auto';
 function drawLib(){
  list.innerHTML='';
- for(const [n,eq] of [...base,...custom]){
+ for(const [n,eq,d] of [...base,...custom]){
   if(!(n+' '+eq).toLowerCase().includes(find.value.toLowerCase()))continue;
-  const b=document.createElement('button');b.textContent=n+': '+eq;b.style.cssText='display:block;width:100%;text-align:left;margin-top:4px;white-space:normal';b.onclick=()=>open(n,eq);list.append(b);
+  const b=document.createElement('button');b.textContent=n+': '+eq;b.style.cssText='display:block;width:100%;text-align:left;margin-top:4px;white-space:normal';b.onclick=()=>open(n,eq,d);list.append(b);
  }
 }
-function open(n,eq){
+function open(n,eq,d){
  const keys=names(eq);solver?.remove();
- solver=card('Rumus',n.replace(/</g,''),keys.map(k=>[k,k+' (kosongkan jika dicari)',k=='R'&&/n\*R\*T/.test(eq)?'8.314':'','t']),v=>{
+ solver=card('Rumus',n.replace(/</g,''),keys.map(k=>[k,k+' (kosongkan jika dicari)',(d||'').split(',').map(p=>p.split('=')).find(p=>p[0]==k)?.[1]||'','t']),v=>{
   const [l,r]=eq.split('='),known={},un=[];
   for(const k of keys)v[k].trim()?known[k]=num(v[k]):un.push(k);
   const at=(s,x)=>num(s,{...known,...x});
-  const sub=s=>M?M.simplify(M.parse(s).transform(a=>a.isSymbolNode&&a.name in known?new M.ConstantNode(known[a.name]):a),{},{exactFractions:false}).toString():s.replace(/\b[A-Za-z_]\w*/g,a=>a in known?known[a]:a);
+  const sub=s=>M?M.simplify(M.parse(s).transform(a=>a.isSymbolNode&&a.name in known?new M.ConstantNode(known[a.name]):a),{},{exactFractions:false}).toString():s.replace(/(?<![\p{L}\p{N}_.])[\p{L}_][\p{L}\p{N}_]*/gu,a=>a in known?known[a]:a);
   if(!un.length)return `Kiri = ${f(at(l))}\nKanan = ${f(at(r))}`;
   let out=`${sub(l)} = ${sub(r)}`;
   if(un.length==1){
@@ -523,16 +618,17 @@ $('#bgo').onclick=()=>{try{run()}catch(e){$('#bo').textContent='⚠ '+e.message;
 $('#bcp').onclick=()=>copy($('#bo').textContent);
 setTimeout(redraw,0);
 
-/* Keypad */
+/* Keypad & simbol */
 document.addEventListener('focusin',e=>{if(e.target.matches('textarea,input:not([type=range]):not(#pr)'))last=e.target});
-'7 8 9 / ( ) ⌫ C 4 5 6 * ^ ! % , 1 2 3 - sqrt( nthRoot( x y 0 . = + pi e phi i sin( cos( tan( asin( acos( atan( atan2( z csc( sec( cot( sinh( cosh( tanh( g R ln( log10( log( exp( 10^ conj( abs( arg('.split(' ').forEach(k=>{
- const b=document.createElement('button');b.textContent=k;
- b.onpointerdown=e=>e.preventDefault();
- b.onclick=()=>{const t=last||calc.querySelector('input');let a=t.selectionStart,z=t.selectionEnd;
-  if(k=='C')t.value='';else{if(k=='⌫'&&a==z)a=Math.max(0,a-1);t.setRangeText(k=='⌫'?'':k,a,z,'end')}t.focus()};
- $('#pad').append(b)});
-$('#kb').onclick=()=>$('#pad').classList.toggle('off');
-if(innerWidth<800)$('#pad').classList.remove('off');
+const ins=(t,k)=>{let a=t.selectionStart??t.value.length,z=t.selectionEnd??a;if(k=='⌫'&&a==z)a=Math.max(0,a-1);t.setRangeText(k=='⌫'?'':k,a,z,'end');t.focus();t.dispatchEvent(new Event('input',{bubbles:true}))};
+const mk=(p,l,fn,c)=>{const b=document.createElement('button');b.textContent=l;if(c)b.className=c;b.onpointerdown=e=>e.preventDefault();b.onclick=fn;p.append(b)};
+const KM={sin:'sin(',cos:'cos(',tan:'tan(',ln:'ln(',log:'log10(','√':'sqrt(','sin⁻¹':'asin(','cos⁻¹':'acos(','tan⁻¹':'atan(','eˣ':'exp(','10ˣ':'10^(','ⁿ√':'nthRoot(','n!':'!','÷':'/','×':'*','−':'-','x²':'^2','xʸ':'^',ANS:'ans'};
+'sin cos tan ln log √ sin⁻¹ cos⁻¹ tan⁻¹ eˣ 10ˣ ⁿ√ π e i x y n! 7 8 9 ÷ AC ⌫ 4 5 6 × ( ) 1 2 3 − x² xʸ 0 . % + ANS ='.split(' ').forEach((k,i)=>mk(calc.querySelector('.keys'),k,()=>{
+ const inp=calc.querySelector('input');if(k=='=')exec();else if(k=='AC'){inp.value='';calc.querySelector('pre').textContent='0'}else ins(inp,KM[k]||k)},i<18?'s':k=='='?'go':/\d|\./.test(k)?'n':'o'));
+'σ τ δ Δ ε γ θ φ ω α β λ μ ν ρ η π Σ ψ ξ ζ κ χ Ω Φ Θ Γ Λ _ , = ( ) ^'.split(' ').forEach(k=>mk($('#pad'),k,()=>ins(last||calc.querySelector('input'),k)));
+$('#kb').onclick=()=>{$('#pad').classList.toggle('off');document.body.classList.toggle('pad')};
+$('#gear').onclick=()=>$('#fmt').toggleAttribute('hidden');
+document.querySelectorAll('#seg button').forEach(b=>b.onclick=()=>{$('#ang').value=b.textContent;document.querySelectorAll('#seg button').forEach(x=>x.classList.toggle('on',x==b))});
 $('#nav button').click();
 if(!M)calc.querySelector('pre').textContent='Mode offline: hanya aritmetika real. CAS, kompleks, eigen, dan grafik nonaktif.';
 </script>
