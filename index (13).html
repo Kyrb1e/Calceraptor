@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Kalkulator Teknik CAS</title>
+<style>
+:root{color-scheme:dark;--bg:#0c1220;--p:#172136;--l:#31405e;--t:#eef3ff;--a:#ffb454;--b:#6fd3ff}
+*{box-sizing:border-box;touch-action:manipulation}
+body{margin:0;background:var(--bg);color:var(--t);font:15px system-ui,sans-serif;padding:env(safe-area-inset-top) 0 300px}
+header{position:sticky;top:0;background:var(--bg);padding:8px;border-bottom:1px solid var(--l);z-index:2}
+nav,.bar{display:flex;gap:6px;overflow-x:auto;margin-bottom:6px}
+button,select,input,textarea{font:15px ui-monospace,Consolas,monospace;background:var(--p);color:var(--t);border:1px solid var(--l);border-radius:6px;padding:8px}
+button{cursor:pointer;white-space:nowrap}button.on,button.go{background:var(--a);color:#111}
+main{max-width:1100px;margin:auto;padding:8px}
+section{display:none;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));align-items:start}section.on{display:grid}
+.card{background:var(--p);border:1px solid var(--l);border-radius:10px;padding:12px;min-width:0}
+h3{margin:0 0 8px;color:var(--b);font-size:16px}
+label{display:block;margin:6px 0}.r{display:flex;gap:4px}.r>:first-child{flex:1;min-width:0;width:100%;background:var(--bg)}
+pre{white-space:pre-wrap;word-break:break-word;background:#050912;color:#b9ffce;padding:10px;border-radius:6px;min-height:40px;overflow:auto}
+svg{width:100%;background:#050912}
+#pad{position:fixed;bottom:0;left:0;right:0;background:var(--p);border-top:1px solid var(--l);display:grid;grid-template-columns:repeat(8,1fr);gap:3px;padding:4px 4px calc(4px + env(safe-area-inset-bottom));max-height:290px;overflow:auto;z-index:3}
+#pad button{padding:7px 0;background:var(--bg);font-size:13px}
+#pad.off{display:none}
+[hidden]{display:none!important}
+header .top{display:flex;gap:8px;align-items:center;margin-bottom:4px}header b{flex:1;color:var(--b);font-size:17px}
+.seg{display:flex}.seg button{border-radius:0;padding:6px 10px}.seg button:first-child{border-radius:6px 0 0 6px}.seg button:last-child{border-radius:0 6px 6px 0}
+nav button{background:transparent;border:0;border-bottom:3px solid transparent;border-radius:0;padding:8px 12px}nav button.on{background:transparent;color:var(--a);border-bottom-color:var(--a)}
+.calc{max-width:460px;width:100%;margin:auto}.calc input{width:100%;font-size:20px;background:#050912;text-align:right}
+.calc pre{font-size:30px;text-align:right;min-height:68px;color:var(--a);background:#050912;margin:6px 0;display:flex;align-items:flex-end;justify-content:flex-end}
+.keys{display:grid;grid-template-columns:repeat(6,1fr);gap:5px}.keys button{padding:13px 0;font-size:17px}.keys .s{font-size:13px;background:#101a2e}.keys .n{background:#26365a}.keys .o{background:#35486f;color:var(--b)}
+#pad{grid-template-columns:repeat(10,1fr);max-height:130px}#pad button{font-size:17px}body{padding-bottom:20px}body.pad{padding-bottom:140px}
+.m{font:italic 19px 'Cambria Math','STIX Two Math',Cambria,Georgia,serif;line-height:1.9}.m b{font-weight:400;font-style:normal}
+.fr{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;margin:0 3px;line-height:1.35}
+.fr>span:first-child{border-bottom:1.5px solid currentColor;padding:0 4px}.fr>span:last-child{padding:0 4px}
+.sq{border-top:1.5px solid currentColor;padding:0 2px}.m sub,.m sup{font-size:.7em;line-height:0}
+button small{font:12px system-ui,sans-serif;color:var(--b)}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/mathjs@12.4.3/lib/browser/math.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/nerdamer@1.1.13/all.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
+</head><body>
+<header><div class="top"><b>Kalkulator Teknik</b><div class="seg" id="seg"><button class="on">RAD</button><button>DEG</button><button>GRAD</button></div><button id="kb" title="Simbol Yunani">Σ</button><button id="gear" title="Format hasil">⚙</button></div><nav id="nav"></nav>
+<div class="bar" id="fmt" hidden><select id="ang"><option>RAD</option><option>DEG</option><option>GRAD</option></select>
+<select id="form"><option>Desimal</option><option>Pecahan</option><option>Eksak</option></select>
+<select id="pm"><option value="s">Angka penting</option><option value="d">Desimal</option></select>
+<input id="pr" type="number" value="8" min="0" max="15" style="width:64px"></div></header>
+<main id="main"></main><div id="pad" class="off"></div>
+<script>
+'use strict';
+const $=s=>document.querySelector(s),M=window.math;
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+let vars=load('vars',{}),hist=load('hist',[]),custom=load('rumus',[]),last;
+function scope(extra){
+ const m=$('#ang').value,K=m=='DEG'?Math.PI/180:m=='GRAD'?Math.PI/200:1,X=M||Math;
+ const mul=(a,b)=>M?M.multiply(a,b):a*b;
+ const s={π:Math.PI,g:9.81,R:8.314,phi:(1+Math.sqrt(5))/2,ln:x=>X.log(x)};
+ for(const f of ['sin','cos','tan'])s[f]=x=>X[f](mul(x,K));
+ s.sec=x=>1/Math.cos(x*K);s.csc=x=>1/Math.sin(x*K);s.cot=x=>1/Math.tan(x*K);
+ for(const f of ['asin','acos','atan'])s[f]=s['arc'+f.slice(1)]=x=>mul(X[f](x),1/K);
+ s.atan2=(y,x)=>Math.atan2(y,x)/K;
+ for(const n in vars)try{s[n]=M?M.evaluate(vars[n]):Number(vars[n])}catch(e){}
+ return Object.assign(s,extra);
+}
+function ev(x,extra){
+ if(M)return M.evaluate(x,scope(extra));
+ const fact=n=>n<=1?1:n*fact(n-1);
+ const o=Object.assign({pi:Math.PI,e:Math.E,sqrt:Math.sqrt,cbrt:Math.cbrt,abs:Math.abs,exp:Math.exp,log10:Math.log10,sinh:Math.sinh,cosh:Math.cosh,tanh:Math.tanh,fact,nthRoot:(a,n)=>a**(1/n),log:(a,b)=>Math.log(a)/(b?Math.log(b):1)},scope(extra));
+ return Function(...Object.keys(o),'return ('+x.replace(/\^/g,'**').replace(/(\d+)!/g,'fact($1)')+')')(...Object.values(o));
+}
+function num(x,extra){const v=Number(ev(String(x),extra));if(!isFinite(v))throw Error('Nilai tidak valid / di luar domain: '+x);return v}
+function f(v){
+ const p=+$('#pr').value||0;
+ if(typeof v=='number'){
+  if($('#form').value=='Pecahan'&&M&&isFinite(v))return M.format(M.fraction(v),{fraction:'ratio'});
+  if(v&&(Math.abs(v)<1e-4||Math.abs(v)>=1e9))return v.toExponential(Math.max(0,Math.min(15,p)-1));
+  return $('#pm').value=='d'?v.toFixed(Math.min(p,15)):String(+v.toPrecision(Math.max(1,Math.min(p,15))));
+ }
+ if(v&&v.isComplex)return `${f(v.re)} ${v.im<0?'-':'+'} ${f(Math.abs(v.im))}i\n|z| = ${f(v.abs())}, sudut = ${f(Math.atan2(v.im,v.re)*180/Math.PI)}°`;
+ return M?M.format(v,{precision:p||8}):String(v);
+}
+const need=(o,n)=>{if(!o)throw Error(n+' tidak tersedia (CDN gagal dimuat)')};
+const pos=(...a)=>{if(a.some(x=>!(x>0)))throw Error('Dimensi/properti harus > 0')};
+function copy(t){const a=document.createElement('textarea');a.value=t;document.body.append(a);a.select();document.execCommand('copy');a.remove()}
+const U={L:{mm:.001,cm:.01,m:1,in:.0254,ft:.3048},F:{N:1,kN:1e3,lbf:4.448222},S:{Pa:1,kPa:1e3,MPa:1e6,GPa:1e9,psi:6894.757,ksi:6894757},A:{'mm²':1e-6,'cm²':1e-4,'m²':1,'in²':6.4516e-4},T:{'N·m':1,'kN·m':1e3,'lbf·ft':1.355818,'lbf·in':.1129848},G:{deg:1,rad:180/Math.PI}};
+const esc=t=>String(t).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+function lt(h){return h
+ .replace(/e\^\(([^)]*)\)/g,'e<sup>$1</sup>')
+ .replace(/([A-Za-z])_([A-Za-z0-9]+)/g,'$1<sub>$2</sub>')
+ .replace(/([σδεφθωαβγλμνρ])([A-Za-z0-9][A-Za-z0-9']*)/g,'$1<sub>$2</sub>')
+ .replace(/(?<![\w.<\/])([A-Za-z])(\d)(?![\d\w.])/g,'$1<sub>$2</sub>')}
+const fmtOut=t=>String(t).split('\n').map(l=>l[0]=='§'?pretty(l.slice(1)):lt(esc(l))).join('\n');
+const tabs={};
+function tab(name){
+ if(tabs[name])return tabs[name];
+ const s=document.createElement('section'),b=document.createElement('button');b.textContent=name;
+ b.onclick=()=>{document.querySelectorAll('section,#nav button').forEach(e=>e.classList.remove('on'));s.classList.add('on');b.classList.add('on');window.dispatchEvent(new Event('resize'))};
+ $('#nav').append(b);$('#main').append(s);return tabs[name]=s;
+}
+/* field: [kunci,label,default,tipe,satuan] */
+function card(t,title,fields,run){
+ const c=document.createElement('div');c.className='card';
+ const opt=(a,d)=>a.map(o=>`<option ${o==d?'selected':''}>${o}</option>`).join('');
+ c.innerHTML=`<h3>${title}</h3>`+fields.map(([k,l,d,u,n])=>`<label>${/</.test(l)?l:lt(esc(l))}<span class="r">${u=='a'?`<textarea name="${k}" rows="4">${d}</textarea>`:u=='s'?`<select name="${k}">${opt(d,n)}</select>`:u=='r'?`<input type="range" name="${k}" min="-180" max="180" value="${d}">`:`<input name="${k}" value="${d}">`}${U[u]?`<select name="${k}_u">${opt(Object.keys(U[u]),n)}</select>`:''}</span></label>`).join('')+'<div class="bar"><button class="go">Hitung</button><button>Salin hasil</button><button>Reset</button></div><pre></pre><div></div>';
+ const q=k=>c.querySelector(`[name="${k}"]`),out=c.querySelector('pre'),plot=c.lastChild,[go,cp,rs]=c.querySelectorAll('button');
+ const init=fields.map(x=>q(x[0]).value);
+ go.onclick=()=>{try{const v={};for(const [k,l,,u] of fields){v[k]=q(k).value;if(U[u])v[k]=num(v[k])*U[u][q(k+'_u').value]}const t=run(v,plot);out.dataset.raw=String(t).replace(/^§/gm,'');out.innerHTML=fmtOut(t)}catch(e){out.dataset.raw='';out.textContent='⚠ '+e.message}};
+ cp.onclick=()=>copy(out.dataset.raw||out.textContent);
+ rs.onclick=()=>{fields.forEach((x,i)=>q(x[0]).value=init[i]);out.textContent='';out.dataset.raw='';plot.innerHTML=''};
+ c.onkeydown=e=>{if(e.key=='Enter'&&e.target.tagName=='INPUT')go.click()};
+ c.oninput=e=>{if(e.target.type=='range')go.click()};
+ tab(t).append(c);return c;
+}
+function plot(div,data,layout={}){
+ need(window.Plotly,'Grafik');
+ const d=document.createElement('div');div.innerHTML='';div.append(d);
+ Plotly.newPlot(d,data,{paper_bgcolor:'#050912',plot_bgcolor:'#050912',font:{color:'#eef3ff'},margin:{l:40,r:10,t:10,b:35},height:360,dragmode:'pan',...layout},{responsive:true,scrollZoom:true,displaylogo:false});
+}
+const range=(a,b,n)=>Array.from({length:n+1},(_,i)=>a+(b-a)*i/n);
+function rref(A){
+ A=A.map(r=>r.slice());const steps=[];let r=0,det=1;
+ for(let c=0;c<A[0].length&&r<A.length;c++){
+  let p=r;for(let i=r+1;i<A.length;i++)if(Math.abs(A[i][c])>Math.abs(A[p][c]))p=i;
+  if(Math.abs(A[p][c])<1e-10)continue;
+  if(p!=r){[A[p],A[r]]=[A[r],A[p]];det=-det;steps.push(`Tukar B${r+1} ↔ B${p+1}`)}
+  const d=A[r][c];det*=d;A[r]=A[r].map(x=>x/d);steps.push(`B${r+1} ÷ ${f(d)}`);
+  A.forEach((row,i)=>{const k=row[c];if(i!=r&&Math.abs(k)>1e-12){A[i]=row.map((x,j)=>x-k*A[r][j]);steps.push(`B${i+1} − (${f(k)})·B${r+1}`)}});r++;
+ }
+ return{A,steps,rank:r,det:r==A.length?det:0};
+}
+const mat=s=>{const m=s.trim().split(/[\n;]+/).map(r=>r.trim().split(/[\s,]+/).map(x=>num(x)));if(m.some(r=>r.length!=m[0].length))throw Error('Panjang baris matriks tidak sama');return m};
+const show=m=>m.map(r=>r.map(f).join('   ')).join('\n');
+const RES='sin cos tan sec csc cot asin acos atan atan2 sinh cosh tanh sqrt cbrt abs exp log log10 ln nthRoot pi e'.split(' ');
+const names=s=>[...new Set(s.match(/(?<![\p{L}\p{N}_.])[\p{L}_][\p{L}\p{N}_]*/gu)||[])].filter(n=>!RES.includes(n));
+
+/* Kalkulator */
+const calc=document.createElement('div');calc.className='card calc';
+calc.innerHTML='<input placeholder="ketik atau tekan tombol" inputmode="none" autocomplete="off"><pre>0</pre><div class="keys"></div>';
+tab('Kalkulator').append(calc);
+function exec(){const inp=calc.querySelector('input'),pre=calc.querySelector('pre');
+ try{const x=inp.value,m=x.match(/^\s*([\p{L}_][\p{L}\p{N}_]*)\s*=(?!=)(.+)$/u),e=m?m[2]:x,r=ev(e);let h;
+  if($('#form').value=='Eksak'&&window.nerdamer&&($('#ang').value=='RAD'||!/sin|cos|tan/.test(e)))h=nerdamer(e,vars).toString();else h=f(r);
+  if(m)vars[m[1]]=String(r);if(typeof r=='number')vars.ans=String(r);save('vars',vars);
+  hist.unshift([x,h]);hist=hist.slice(0,30);save('hist',hist);pre.textContent=h;drawHist();
+ }catch(err){pre.textContent='⚠ '+err.message}}
+calc.querySelector('input').onkeydown=e=>{if(e.key=='Enter')exec()};
+const side=document.createElement('div');side.className='card';tab('Kalkulator').append(side);
+function drawHist(){
+ side.innerHTML='<h3>Riwayat & variabel</h3><button>Hapus semua</button><pre></pre>';
+ side.querySelector('button').onclick=()=>{hist=[];vars={};save('hist',hist);save('vars',vars);drawHist()};
+ side.querySelector('pre').textContent=Object.entries(vars).map(([k,v])=>k+' = '+v).join('\n')||'Belum ada variabel';
+ for(const [x,h] of hist){const b=document.createElement('button');b.style.cssText='display:block;width:100%;text-align:left;white-space:pre-wrap;margin-top:4px';b.textContent=x+'\n= '+h;b.onclick=()=>{calc.querySelector('input').value=x;calc.querySelector('pre').textContent=h};side.append(b)}
+}
+drawHist();
+const conv={...U,Suhu:{'°C':0,K:0,'°F':0}};
+card('Kalkulator','Konverter satuan',[['x','Nilai','1','t'],['u','Dari',Object.values(conv).flatMap(Object.keys),'s','m']],v=>{
+ const g=Object.values(conv).find(o=>v.u in o),x=num(v.x);
+ if(v.u in conv.Suhu){const c=v.u=='K'?x-273.15:v.u=='°F'?(x-32)/1.8:x;return `${f(c)} °C\n${f(c+273.15)} K\n${f(c*1.8+32)} °F`}
+ return Object.keys(g).map(k=>f(x*g[v.u]/g[k])+' '+k).join('\n');
+});
+
+/* Pustaka rumus */
+const base=`Fisika · GLBB kecepatan|v=v0+a*t
+Fisika · GLBB v²|v^2=v0^2+2*a*s
+Fisika · GLBB jarak|s=v0*t+0.5*a*t^2
+Fisika · jangkauan proyektil|R=v0^2*sin(2*θ)/g|g=9.81
+Fisika · tinggi maks proyektil|H=v0^2*sin(θ)^2/(2*g)|g=9.81
+Fisika · Hukum Newton II|F=m*a
+Fisika · gaya gesek|f=μ*N
+Fisika · gaya pegas (Hooke)|F=k*x
+Fisika · gravitasi Newton|F=G*m1*m2/r^2|G=6.674e-11
+Fisika · gaya sentripetal|F=m*v^2/r
+Fisika · energi kinetik|E_k=0.5*m*v^2
+Fisika · energi potensial|E_p=m*g*h|g=9.81
+Fisika · usaha|W=F*d*cos(θ)
+Fisika · daya|P=W/t
+Fisika · energi pegas|E=0.5*k*x^2
+Fisika · momentum|p=m*v
+Fisika · impuls|J=F*Δt
+Fisika · torsi|τ=r*F*sin(θ)
+Fisika · energi rotasi|E_r=0.5*I*ω^2
+Fisika · cepat rambat gelombang|v=λ*f
+Fisika · periode|T=1/f
+Fisika · tekanan|P=F/A
+Fisika · tekanan hidrostatik|P=ρ*g*h|g=9.81
+Fisika · kontinuitas fluida|A1*v1=A2*v2
+Fisika · massa jenis|ρ=m/V
+Fisika · Bernoulli (ketinggian sama)|P1+0.5*ρ*v1^2=P2+0.5*ρ*v2^2
+Listrik · Hukum Ohm|V=I*R
+Listrik · daya listrik|P=V*I
+Listrik · hukum Coulomb|F=k*q1*q2/r^2|k=8.988e9
+Listrik · kapasitor|Q=C*V
+Listrik · resistor seri|R_t=R1+R2
+Listrik · resistor paralel|1/R_t=1/R1+1/R2
+Termal · kalor|Q=m*c*ΔT
+Termal · pemuaian panjang|ΔL=α*L0*ΔT
+Termal · efisiensi Carnot|η=1-T_c/T_h
+Modern · energi foton|E=h*f|h=6.626e-34
+Modern · E = mc²|E=m*c^2|c=299792458
+Kimia · gas ideal|P*V=n*R*T|R=8.314
+Kimia · molaritas|M=n/V
+Kimia · pengenceran|M1*V1=M2*V2
+Kimia · pH|pH=-log10(H)
+Kimia · mol dari massa|n=m/M_r
+Kimia · Arrhenius|k=A*exp(-E_a/(R*T))|R=8.314
+Kimia · energi bebas Gibbs|ΔG=ΔH-T*ΔS
+Matematika · luas lingkaran|A=π*r^2
+Matematika · volume bola|V=4/3*π*r^3
+Matematika · Pythagoras|c^2=a^2+b^2
+Matematika · diskriminan|D=b^2-4*a*c
+Matematika · akar kuadrat x₁|x=(-b+sqrt(b^2-4*a*c))/(2*a)
+Matematika · aturan cosinus|c^2=a^2+b^2-2*a*b*cos(γ)
+Matematika · deret aritmetika|S=n/2*(2*a+(n-1)*d)
+Matematika · bunga majemuk|A=P*(1+r/n)^(n*t)
+Hibbeler · tegangan normal|σ=P/A
+Hibbeler · deformasi aksial|δ=P*L/(A*E)
+Hibbeler · regangan normal|ε=δ/L
+Hibbeler · Hukum Hooke|σ=E*ε
+Hibbeler · deformasi termal|δ_T=α*ΔT*L
+Hibbeler · tegangan geser rata-rata|τ=V/A
+Hibbeler · Hooke geser|τ=G*γ
+Hibbeler · modulus geser|G=E/(2*(1+ν))
+Hibbeler · rasio Poisson|ν=-ε_lat/ε_long
+Hibbeler · energi regangan aksial|U=P^2*L/(2*A*E)
+Hibbeler · tegangan puntir|τ=T*c/J
+Hibbeler · sudut puntir|φ=T*L/(J*G)
+Hibbeler · J poros pejal|J=π*c^4/2
+Hibbeler · daya poros|P=T*ω
+Hibbeler · tegangan lentur|σ=M*y/I
+Hibbeler · I persegi panjang|I=b*h^3/12
+Hibbeler · I lingkaran|I=π*d^4/64
+Hibbeler · tegangan geser transversal|τ=V*Q/(I*t)
+Hibbeler · lendutan kantilever, beban ujung|v_max=P*L^3/(3*E*I)
+Hibbeler · lendutan kantilever, merata|v_max=w*L^4/(8*E*I)
+Hibbeler · lendutan balok sederhana, beban tengah|v_max=P*L^3/(48*E*I)
+Hibbeler · lendutan balok sederhana, merata|v_max=5*w*L^4/(384*E*I)
+Hibbeler · beban kritis Euler|P_cr=π^2*E*I/(K*L)^2
+Hibbeler · tegangan kritis kolom|σ_cr=π^2*E/(K*L/r)^2
+Hibbeler · bejana silinder (hoop)|σ_h=p*r/t
+Hibbeler · bejana silinder (aksial)|σ_a=p*r/(2*t)
+Hibbeler · bejana bola|σ=p*r/(2*t)
+Hibbeler · tegangan utama σ₁|σ_1=(σx+σy)/2+sqrt(((σx-σy)/2)^2+τxy^2)
+Hibbeler · tegangan geser maks sebidang|τ_max=sqrt(((σx-σy)/2)^2+τxy^2)
+Hibbeler · pusat Lingkaran Mohr|σ_avg=(σx+σy)/2
+Hibbeler · sudut bidang utama|θp=0.5*atan2(2*τxy,σx-σy)
+Hibbeler · von Mises (2D)|σ_vm=sqrt(σ1^2-σ1*σ2+σ2^2)
+Hibbeler · faktor keamanan|FS=σ_Y/σ`.split('\n').map(l=>l.split('|'));
+const lib=document.createElement('div');lib.className='card';lib.innerHTML='<h3>Pustaka rumus</h3><label>Cari nama, kategori, atau simbol<span class="r"><input></span></label><div></div><label>Rumus kustom<span class="r"><input placeholder="y=m*x+c"><button>Tambah</button></span></label>';
+tab('Rumus').append(lib);
+const [find,add]=lib.querySelectorAll('input'),list=lib.querySelector('div');let solver;list.style.cssText='max-height:55vh;overflow:auto';
+function drawLib(){
+ list.innerHTML='';
+ for(const [n,eq,d] of [...base,...custom]){
+  if(!(n+' '+eq).toLowerCase().includes(find.value.toLowerCase()))continue;
+  const b=document.createElement('button');b.innerHTML='<small>'+esc(n)+'</small><br>'+pretty(eq);b.style.cssText='display:block;width:100%;text-align:left;margin-top:4px;white-space:normal';b.onclick=()=>open(n,eq,d);list.append(b);
+ }
+}
+function nm(n){
+ if(n=='pi')return '<i>π</i>';
+ if(n.includes('_')){const [b,...r]=n.split('_');return `<i>${esc(b)}</i><sub>${esc(r.join('_'))}</sub>`}
+ const m=n.match(/^([\p{L}])(.+)$/u);
+ if(m&&(/^\d+$/.test(m[2])||(/\p{Script=Greek}/u.test(m[1])&&m[1]!='Δ'&&/^[A-Za-z0-9]+$/.test(m[2]))))return `<i>${m[1]}</i><sub>${m[2]}</sub>`;
+ return `<i>${esc(n)}</i>`;
+}
+function tx(n){
+ const un=x=>x.type=='ParenthesisNode'?un(x.content):x,k=n.type;
+ if(k=='ConstantNode')return `<b>${n.value}</b>`;
+ if(k=='SymbolNode')return nm(n.name);
+ if(k=='ParenthesisNode')return '('+tx(n.content)+')';
+ if(k=='FunctionNode'){const a=n.args.map(tx).join(', ');return n.name=='sqrt'?`√<span class="sq">${tx(un(n.args[0]))}</span>`:n.name=='exp'?`e<sup>${tx(un(n.args[0]))}</sup>`:`<b>${n.name}</b>(${a})`}
+ if(k=='OperatorNode'){const [a,b]=n.args,f=n.fn;
+  if(f=='divide')return `<span class="fr"><span>${tx(un(a))}</span><span>${tx(un(b))}</span></span>`;
+  if(f=='pow')return (a.type=='OperatorNode'?'('+tx(a)+')':tx(a))+`<sup>${tx(un(b))}</sup>`;
+  if(f=='multiply')return tx(a)+(b.type=='ConstantNode'?' × ':'&#8202;')+tx(b);
+  if(f=='add')return tx(a)+' + '+tx(b);
+  if(f=='subtract')return tx(a)+' − '+tx(b);
+  if(f=='unaryMinus')return '−'+tx(a);
+ }
+ return esc(n.toString());
+}
+function pretty(eq){
+ try{if(!M)throw 0;return '<span class="m">'+eq.split('=').map(x=>tx(M.parse(x))).join(' = ')+'</span>'}
+ catch(e){return '<span class="m">'+esc(eq).replace(/\*/g,'·').replace(/\^(\w+)/g,'<sup>$1</sup>')+'</span>'}
+}
+function open(n,eq,d){
+ const keys=names(eq);solver?.remove();
+ solver=card('Rumus',esc(n)+'<div>'+pretty(eq)+'</div>',keys.map(k=>[k,nm(k)+' (kosongkan jika dicari)',(d||'').split(',').map(p=>p.split('=')).find(p=>p[0]==k)?.[1]||'','t']),v=>{
+  const [l,r]=eq.split('='),known={},un=[];
+  for(const k of keys)v[k].trim()?known[k]=num(v[k]):un.push(k);
+  const at=(s,x)=>num(s,{...known,...x});
+  const sub=s=>(x=>x)(M?M.simplify(M.parse(s).transform(a=>a.isSymbolNode&&a.name in known?new M.ConstantNode(known[a.name]):a),{},{exactFractions:false}).toString():s.replace(/(?<![\p{L}\p{N}_.])[\p{L}_][\p{L}\p{N}_]*/gu,a=>a in known?known[a]:a));
+  if(!un.length)return `Kiri = ${f(at(l))}\nKanan = ${f(at(r))}`;
+  let out='§'+sub(l)+' = '+sub(r);
+  if(un.length==1){
+   const k=un[0],F=x=>{try{return at(l,{[k]:x})-at(r,{[k]:x})}catch(e){return NaN}};
+   const g=[];for(let p=-12;p<=14;p+=.25)g.push(10**p);
+   const xs=[...g.map(x=>-x).reverse(),0,...g],roots=[];
+   for(let i=1;i<xs.length;i++){let a=xs[i-1],b=xs[i],fa=F(a),fb=F(b);
+    if(!(fa*fb<0||fb===0))continue;
+    if(fb===0)a=b;else for(let j=0;j<100;j++){const m=(a+b)/2,fm=F(m);if(fa*fm<=0)b=m;else{a=m;fa=fm}}
+    const x=(a+b)/2,S=Math.abs(at(l,{[k]:x}))+Math.abs(at(r,{[k]:x}));
+    if(Math.abs(F(x))<=1e-6*S+1e-12&&!roots.some(y=>Math.abs(x-y)<=1e-9*Math.abs(x)))roots.push(x)}
+   return out+'\n'+(roots.length?roots.map(x=>k+' = '+f(x)).join('\n'):'Tidak ditemukan akar real');
+  }
+  for(const [a,b] of [[l,r],[r,l]]){
+   if(names(a).some(k=>un.includes(k))===false){try{
+    const t=un.map((_,i)=>i+2),one=Object.fromEntries(un.map(k=>[k,1])),c=at(b,one),y=at(b,Object.fromEntries(un.map((k,i)=>[k,t[i]])));
+    if(c&&Math.abs(y-c*t.reduce((p,x)=>p*x,1))<1e-9*Math.abs(y))out+='\n§'+un.join('*')+' = '+f(at(a)/c);
+   }catch(e){}}
+  }
+  return out;
+ });
+}
+find.oninput=drawLib;
+lib.querySelector('button').onclick=()=>{if(add.value.split('=').length!=2)return alert('Tulis satu tanda =');custom.push(['Kustom',add.value.replace(/</g,'')]);save('rumus',custom);add.value='';drawLib()};
+drawLib();
+
+/* CAS */
+card('CAS','Aljabar & kalkulus simbolik (trigonometri dalam radian)',[['x','Ekspresi','x^2-5*x+6','t'],['op','Operasi',['simplify','expand','factor','turunan','integral'],'s'],['v','Variabel','x','t'],['n','Orde turunan','1','t']],v=>{
+ need(window.nerdamer,'CAS');
+ return '§'+nerdamer(v.op=='turunan'?`diff(${v.x},${v.v},${parseInt(v.n)||1})`:v.op=='integral'?`integrate(${v.x},${v.v})`:`${v.op}(${v.x})`).toString()+(v.op=='integral'?' + C':'');
+});
+card('CAS','Sistem persamaan (Newton)',[['e','Satu persamaan per baris','x+y+z=6\n2*y+5*z=-4\n2*x+5*y-z=27','a'],['g','Tebakan awal (semua variabel)','1','t']],v=>{
+ const eq=v.e.trim().split('\n').map(s=>{const [l,r='0']=s.split('=');return `(${l})-(${r})`}),k=names(eq.join(' ')).filter(n=>!(n in vars)&&n!='g'&&n!='R');
+ if(k.length!=eq.length)throw Error(`Ada ${eq.length} persamaan tetapi ${k.length} variabel (${k})`);
+ let x=k.map((_,i)=>num(v.g)+i*.01);const F=x=>eq.map(e=>num(e,Object.fromEntries(k.map((n,i)=>[n,x[i]])))),log=[];
+ for(let it=1;it<=50;it++){
+  const y=F(x),res=Math.hypot(...y);if(res<1e-9)return k.map((n,i)=>n+' = '+f(x[i])).join('\n')+'\n\nLangkah:\n'+log.join('\n');
+  const J=y.map((_,i)=>k.map((_,j)=>{const a=[...x],b=[...x];a[j]+=1e-5;b[j]-=1e-5;return(F(a)[i]-F(b)[i])/2e-5}));
+  const R=rref(J.map((r,i)=>[...r,-y[i]]));
+  if(R.rank<k.length||R.A.some((r,i)=>Math.abs(r[i]-1)>1e-6))throw Error('Jacobian singular: tidak ada solusi tunggal, atau ubah tebakan');
+  x=x.map((a,i)=>a+R.A[i][k.length]);log.push(`Iterasi ${it}: residu ${res.toExponential(2)} → [${x.map(f)}]`);
+ }
+ throw Error('Tidak konvergen, ubah tebakan awal');
+});
+
+/* Matriks & vektor */
+card('Matriks','Matriks n×n',[['a','Matriks A (baris baru atau ;)','4 1\n2 3','a'],['b','Matriks B / vektor b','1\n2','a'],['op','Operasi',['determinan','invers','transpose','A × B','RREF','Ax = b','eigen'],'s']],v=>{
+ const A=mat(v.a),n=A.length,sq=()=>{if(A[0].length!=n)throw Error('A harus persegi')},R=rref(A);
+ if(v.op=='transpose')return show(A[0].map((_,j)=>A.map(r=>r[j])));
+ if(v.op=='RREF')return show(R.A)+'\n\n'+R.steps.join('\n');
+ if(v.op=='determinan'){sq();return 'det = '+f(R.det)+'\n\n'+R.steps.join('\n')}
+ if(v.op=='invers'){sq();if(R.rank<n)throw Error('Matriks singular');const S=rref(A.map((r,i)=>[...r,...r.map((_,j)=>+(i==j))]));return show(S.A.map(r=>r.slice(n)))+'\n\n'+S.steps.join('\n')}
+ if(v.op=='eigen'){sq();need(M,'Eigen');
+  const tr=A.reduce((s,r,i)=>s+r[i],0),m=(i,j)=>A[i][i]*A[j][j]-A[i][j]*A[j][i];
+  const poly=n==2?`λ² − (${f(tr)})λ + (${f(R.det)}) = 0\n`:n==3?`λ³ − (${f(tr)})λ² + (${f(m(0,1)+m(0,2)+m(1,2))})λ − (${f(R.det)}) = 0\n`:'';
+  const E=M.eigs(A);return poly+'Nilai eigen: '+E.values.map(x=>M.format(x,6)).join(', ')+'\n'+E.eigenvectors.map(p=>`λ=${M.format(p.value,6)}: v=${M.format(p.vector,6)}`).join('\n')}
+ const B=mat(v.b);
+ if(v.op=='A × B'){if(A[0].length!=B.length)throw Error('Ukuran A dan B tidak cocok');return show(A.map(r=>B[0].map((_,j)=>r.reduce((s,x,k)=>s+x*B[k][j],0))))}
+ const b=B.flat();if(b.length!=n)throw Error('Panjang b harus sama dengan jumlah baris A');
+ const S=rref(A.map((r,i)=>[...r,b[i]])),c=A[0].length;
+ const res=S.rank>R.rank?'Inkonsisten: tidak ada solusi':R.rank<c?'Solusi tak hingga (lihat RREF)':S.A.slice(0,c).map((r,i)=>`x${i+1} = ${f(r[c])}`).join('\n');
+ return res+(n==c?'\ndet(A) = '+f(R.det):'')+'\n\nRREF:\n'+show(S.A)+'\n\n'+S.steps.join('\n');
+});
+card('Matriks','Vektor 2D/3D',[['a','Vektor a','1 2 3','t'],['b','Vektor b','4 5 6','t']],v=>{
+ const [a,b]=[v.a,v.b].map(s=>mat(s)[0]);if(a.length!=b.length||a.length<2||a.length>3)throw Error('Isi 2 atau 3 komponen yang sama banyak');
+ const [x,y,z=0]=a,[p,q,r=0]=b,d=x*p+y*q+z*r,A=Math.hypot(...a),B=Math.hypot(...b);pos(A,B);
+ return `a·b = ${f(d)}\na×b = [${[y*r-z*q,z*p-x*r,x*q-y*p].map(f)}]\n|a| = ${f(A)}, |b| = ${f(B)}\nsudut = ${f(Math.acos(Math.max(-1,Math.min(1,d/A/B)))*180/Math.PI)}°\nproyeksi a pada b = [${b.map(t=>f(d/B/B*t))}]`;
+});
+
+/* ODE */
+function rk4(F,x0,y0,x1){const h=(x1-x0)/400,X=[x0],Y=[y0[0]];let x=x0,y=y0;const ad=(a,k,s)=>a.map((v,i)=>v+s*k[i]);
+ for(let i=0;i<400;i++){const a=F(x,y),b=F(x+h/2,ad(y,a,h/2)),c=F(x+h/2,ad(y,b,h/2)),d=F(x+h,ad(y,c,h));y=y.map((v,j)=>v+h*(a[j]+2*b[j]+2*c[j]+d[j])/6);x+=h;X.push(x);Y.push(y[0])}return[X,Y]}
+function odePlot(F,x0,y0,v,div){const L=rk4(F,x0,y0,num(v.lo)),R=rk4(F,x0,y0,num(v.hi));plot(div,[{x:[...L[0].reverse(),...R[0]],y:[...L[1].reverse(),...R[1]],name:'y(x)'}])}
+const rng=[['lo','x minimum plot','0','t'],['hi','x maksimum plot','5','t']];
+card('ODE','Orde 1: <span class="m"><span class="fr"><span>dy</span><span>dx</span></span> = f(x, y)</span>',[['f','f(x,y)','x-y','t'],['x0','x0','0','t'],['y0','y(x0)','1','t'],...rng],(v,d)=>{
+ const F=(x,y)=>[num(v.f,{x,y:y[0]})],x0=num(v.x0),y0=[num(v.y0)],e=rk4(F,x0,y0,num(v.hi));odePlot(F,x0,y0,v,d);return `Solusi numerik RK4\ny(${v.hi}) ≈ ${f(e[1].at(-1))}`});
+card('ODE',"a y″ + b y′ + c y = g(x)  (isi a=0 untuk linear orde 1)",[['a','a','1','t'],['b','b','3','t'],['c','c','2','t'],['g','g(x)','0','t'],['x0','x0','0','t'],['y0','y(x0)','1','t'],['d0',"y′(x0)",'0','t'],...rng],(v,div)=>{
+ const a=num(v.a),b=num(v.b),c=num(v.c),x0=num(v.x0),y0=v.y0.trim()?num(v.y0):null,d0=v.d0.trim()?num(v.d0):null,G=x=>num(v.g,{x});
+ const cst=!/\bx\b/.test(v.g),yp=cst&&c?G(0)/c:0,ok=cst&&(c||!G(0));let s='';
+ if(a){const D=b*b-4*a*c,p=-b/2/a,q=Math.sqrt(Math.abs(D))/2/Math.abs(a);
+  let y1,y2,d1,d2;
+  if(D>1e-12){const m=p+q,n=p-q;s=`C1·e^(${f(m)}x) + C2·e^(${f(n)}x)`;y1=1;y2=1;d1=m;d2=n}
+  else if(D<-1e-12){s=`e^(${f(p)}x)·(C1 cos ${f(q)}x + C2 sin ${f(q)}x)`;y1=1;y2=0;d1=p;d2=q}
+  else{s=`(C1 + C2·x)·e^(${f(p)}x)`;y1=1;y2=0;d1=p;d2=1}
+  s=ok?`Solusi umum: y = ${s} + ${f(yp)}`:`Homogen: y_h = ${s}\nPartikular dihitung numerik`;
+  if(ok&&y0!==null&&d0!==null){const u=y0-yp,C=rref([[y1,y2,u],[d1,d2,d0]]).A;s+=`\nKhusus (basis di t = x − x0): C1 = ${f(C[0][2])}, C2 = ${f(C[1][2])}`}
+ }else{pos(Math.abs(b));s=ok&&c?`Solusi umum: y = C·e^(${f(-c/b)}x) + ${f(yp)}`:'Solusi numerik';if(ok&&c&&y0!==null)s+=`\nKhusus: y = ${f(y0-yp)}·e^(${f(-c/b)}(x − ${f(x0)})) + ${f(yp)}`}
+ if(y0!==null&&(!a||d0!==null))odePlot(a?(x,y)=>[y[1],(G(x)-b*y[1]-c*y[0])/a]:(x,y)=>[(G(x)-c*y[0])/b],x0,a?[y0,d0]:[y0],v,div);else s+='\nIsi kondisi awal untuk plot';
+ return s});
+
+/* Grafik */
+const safe=(e,o)=>{try{const y=Number(ev(e,o));return isFinite(y)?y:null}catch(_){return null}};
+card('Grafik','Grafik 2D',[['f','y = f(x), satu per baris','sin(x)\nx^2/10','a'],['lo','x minimum','-10','t'],['hi','x maksimum','10','t']],(v,d)=>{
+ const x=range(num(v.lo),num(v.hi),600);plot(d,v.f.trim().split('\n').map(e=>({x,y:x.map(t=>safe(e,{x:t})),name:e})),{hovermode:'x unified',showlegend:true});return 'Geser untuk pan, cubit/scroll untuk zoom'});
+card('Grafik','Permukaan 3D',[['f','z = f(x, y)','sin(sqrt(x^2+y^2))','t'],['r','Rentang ±','8','t']],(v,d)=>{
+ const R=num(v.r),x=range(-R,R,60);plot(d,[{type:'surface',x,y:x,z:x.map(y=>x.map(t=>safe(v.f,{x:t,y})))}]);return 'Putar dengan jari/mouse'});
+
+/* Data */
+card('Data','Spreadsheet & regresi',[['d','Data: x y per baris','1 2.1\n2 3.9\n3 6.2\n4 7.8\n5 10.1','a'],['n','Derajat polinomial (1 = linear)','1','t']],(v,div)=>{
+ const D=mat(v.d),x=D.map(r=>r[0]),y=D.map(r=>r[1]),n=parseInt(v.n),N=D.length;
+ if(D[0].length!=2||!(n>=1)||new Set(x).size<=n)throw Error('Perlu 2 kolom dan minimal derajat+1 nilai x berbeda');
+ const sum=a=>a.reduce((s,t)=>s+t,0),st=a=>{const m=sum(a)/N;return `rata² ${f(m)}, s ${f(Math.sqrt(sum(a.map(t=>(t-m)**2))/(N-1)))}, min ${f(Math.min(...a))}, maks ${f(Math.max(...a))}`};
+ const P=range(0,n,n),k=rref(P.map(i=>[...P.map(j=>sum(x.map(t=>t**(i+j)))),sum(x.map((t,m)=>y[m]*t**i))])).A.map(r=>r[n+1]);
+ const F=t=>sum(k.map((c,i)=>c*t**i)),ym=sum(y)/N,R2=1-sum(y.map((t,i)=>(t-F(x[i]))**2))/sum(y.map(t=>(t-ym)**2)),X=range(Math.min(...x),Math.max(...x),100);
+ plot(div,[{x,y,mode:'markers',name:'data'},{x:X,y:X.map(F),name:'tren'}]);
+ return `X: ${st(x)}\nY: ${st(y)}\ny = ${k.map((c,i)=>f(c)+(i?'·x^'+i:'')).join(' + ')}\nR² = ${f(R2)}`});
+
+/* Mekanika */
+const mats={'A-36 Steel':[200,75,.32,12,250],'6061-T6 Al':[68.9,26,.35,24,255],'C83400 Red Brass':[101,37,.35,18,70],'Gray Cast Iron (σ ult tarik)':[67,27,.28,12,179]};
+const mc=card('Mekanika','Material aktif (bisa diubah manual)',[['m','Preset',Object.keys(mats),'s'],['E','E','200','S','GPa'],['G','G','75','S','GPa'],['nu','ν','0.32','t'],['al','α (×10⁻⁶/°C)','12','t'],['sy','σY','250','S','MPa']],v=>`ν = ${v.nu}, α = ${v.al}e-6/°C\nDipakai oleh semua kalkulator di tab ini`);
+const mq=k=>mc.querySelector(`[name="${k}"]`);
+mq('m').onchange=()=>{['E','G','nu','al','sy'].forEach((k,i)=>{mq(k).value=mats[mq('m').value][i];if(U.S[mq(k+'_u')?.value])mq(k+'_u').value=k=='sy'?'MPa':'GPa'})};
+const mp=k=>num(mq(k).value)*(mq(k+'_u')?U.S[mq(k+'_u').value]:1);
+const MPa=s=>f(s/1e6)+' MPa',mm=x=>f(x*1000)+' mm';
+const warn=(s,k=1)=>Math.abs(s)>k*mp('sy')?`\n⚠ PERINGATAN: ${MPa(Math.abs(s))} melampaui batas ${MPa(k*mp('sy'))}`:'';
+card('Mekanika','Beban aksial & termal',[['P','P (tarik +)','50','F','kN'],['A','A','500','A','mm²'],['L','L','2','L','m'],['dT','ΔT (°C)','30','t']],v=>{
+ const E=mp('E'),a=mp('al')*1e-6,T=num(v.dT);pos(v.A,v.L,E);const s=v.P/v.A;
+ return `σ = ${MPa(s)}\nδ = ${mm(v.P*v.L/v.A/E)}\nδT = ${mm(a*T*v.L)}\nσ termal (dikekang penuh) = ${MPa(-E*a*T)}`+warn(s)+warn(E*a*T)});
+card('Mekanika','2 segmen, kedua ujung jepit (statis tak tentu)',[['P','P di titik temu B (arah A→C +)','50','F','kN'],['A1','A1 (AB)','600','A','mm²'],['L1','L1','400','L','mm'],['A2','A2 (BC)','300','A','mm²'],['L2','L2','300','L','mm'],['dT','ΔT (°C)','0','t']],v=>{
+ const E=mp('E'),a=mp('al')*1e-6,T=num(v.dT);pos(v.A1,v.A2,v.L1,v.L2,E);
+ const f1=v.L1/v.A1/E,f2=v.L2/v.A2/E,N2=-(v.P*f1+a*T*(v.L1+v.L2))/(f1+f2),N1=N2+v.P;
+ return `Gaya dalam (tarik +)\nN_AB = ${f(N1/1000)} kN, σ = ${MPa(N1/v.A1)}\nN_BC = ${f(N2/1000)} kN, σ = ${MPa(N2/v.A2)}\nReaksi: |RA| = ${f(Math.abs(N1)/1000)} kN, |RC| = ${f(Math.abs(N2)/1000)} kN\nPerpindahan B = ${mm(N1*f1+a*T*v.L1)}`+warn(N1/v.A1)+warn(N2/v.A2)});
+card('Mekanika','Torsi & daya poros',[['T','T','500','T','N·m'],['D','Diameter luar','40','L','mm'],['d','Diameter dalam','0','L','mm'],['L','Panjang','1','L','m'],['n','Putaran (rpm)','1500','t']],v=>{
+ pos(v.D,v.D-v.d,mp('G'));const J=Math.PI*(v.D**4-v.d**4)/32,t=v.T*v.D/2/J,ph=v.T*v.L/J/mp('G');
+ return `J = ${f(J*1e12)} mm⁴\nτmax = ${MPa(t)}\nφ = ${f(ph)} rad = ${f(ph*180/Math.PI)}°\nDaya = ${f(v.T*num(v.n)*Math.PI/30/1000)} kW`+warn(t,.5)});
+card('Mekanika','Lentur & geser transversal',[['s','Penampang',['persegi','lingkaran','pipa','I','T'],'s'],['b','b (lebar / flens)','100','L','mm'],['h','h (tinggi / diameter luar)','200','L','mm'],['tw','t_w (web) / tebal pipa','10','L','mm'],['tf','t_f (flens)','15','L','mm'],['M','M','20','T','kN·m'],['V','V','30','F','kN']],v=>{
+ const {s,b,h,tw,tf}=v;let I,Q,t,c=h/2,yb=h/2;pos(h);
+ if(s=='lingkaran'||s=='pipa'){const d=s=='pipa'?h-2*tw:0;if(s=='pipa')pos(tw,d);I=Math.PI*(h**4-d**4)/64;Q=(h**3-d**3)/12;t=h-d}
+ else{pos(b);if(s!='persegi')pos(tw,tf,h-(s=='I'?2:1)*tf);
+  const S=s=='persegi'?[[b,0,h]]:s=='I'?[[b,0,tf],[tw,tf,h-tf],[b,h-tf,h]]:[[tw,0,h-tf],[b,h-tf,h]];
+  const A=S.reduce((a,[w,p,q])=>a+w*(q-p),0);yb=S.reduce((a,[w,p,q])=>a+w*(q*q-p*p)/2,0)/A;c=Math.max(yb,h-yb);
+  I=S.reduce((a,[w,p,q])=>a+w*((q-yb)**3-(p-yb)**3)/3,0);
+  Q=S.reduce((a,[w,p,q])=>q>yb?a+w*((q-yb)**2-(Math.max(p,yb)-yb)**2)/2:a,0);
+  t=S.find(([,p,q])=>yb>=p&&yb<=q)[0]}
+ const sg=v.M*c/I,ta=v.V*Q/I/t;
+ return `Sumbu netral dari bawah = ${mm(yb)}\nI = ${f(I*1e12)} mm⁴\nQ(NA) = ${f(Q*1e9)} mm³, t = ${mm(t)}\nσmax = My/I = ${MPa(sg)}\nτ(NA) = VQ/It = ${MPa(ta)}`+warn(sg)+warn(ta,.5)});
+const mohr=card('Mekanika','Transformasi tegangan & Lingkaran Mohr',[['x','σx','80','S','MPa'],['y','σy','-20','S','MPa'],['t','τxy','30','S','MPa'],['q','Geser sudut θ (−180° s.d. 180°)','0','r']],(v,d)=>{
+ const q=+v.q,r=q*Math.PI/180,C=(v.x+v.y)/2,h=(v.x-v.y)/2,R=Math.hypot(h,v.t),s1=C+R,s2=C-R;
+ const sx=C+h*Math.cos(2*r)+v.t*Math.sin(2*r),tx=-h*Math.sin(2*r)+v.t*Math.cos(2*r);
+ const k=110/(R||1),P=(s,t)=>[200+(s-C)*k,150+t*k];
+ const dot=(s,t,col,n)=>{const [a,b]=P(s,t);return `<circle cx="${a}" cy="${b}" r="6" fill="${col}"><title>${n}: (${f(s/1e6)}, ${f(t/1e6)}) MPa</title></circle><text x="${a+8}" y="${b-6}" fill="${col}">${n}</text>`};
+ const line=(a,b,col)=>`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${col}"/>`;
+ d.innerHTML=`<svg viewBox="0 0 400 300">${line([0,150],[400,150],'#567')}<circle cx="200" cy="150" r="${R*k}" fill="none" stroke="#6fd3ff" stroke-width="2"/>${line(P(v.x,v.t),P(v.y,-v.t),'#ffb454')}${line(P(sx,tx),P(2*C-sx,-tx),'#b9ffce')}${dot(v.x,v.t,'#ffb454','X')}${dot(v.y,-v.t,'#ffb454','Y')}${dot(sx,tx,'#b9ffce','θ')}${dot(s1,0,'#fff','σ₁')}${dot(s2,0,'#fff','σ₂')}<text x="6" y="290" fill="#89a">σ ke kanan, τ positif ke bawah</text></svg>`;
+ const abs=Math.max(Math.abs(s1-s2),Math.abs(s1),Math.abs(s2))/2;
+ return `σ1 = ${MPa(s1)}, σ2 = ${MPa(s2)}\nτmax sebidang = ${MPa(R)}\nτmax absolut = ${MPa(abs)}\nθp1 = ${f(Math.atan2(v.t,h)*90/Math.PI)}°\nθ = ${q}°: σx' = ${MPa(sx)}, σy' = ${MPa(2*C-sx)}, τx'y' = ${MPa(tx)}`+warn(2*abs)});
+
+/* Balok 3D */
+function lin(K,F,fix){
+ const free=F.map((_,i)=>i).filter(i=>!fix.has(i)),A=free.map(i=>free.map(j=>K[i][j])),b=free.map(i=>F[i]),n=b.length,D=A.map((r,i)=>r[i]);
+ for(let i=0;i<n;i++){if(!(A[i][i]>1e-11*D[i]))throw Error('Struktur tidak stabil: tambah atau pindahkan tumpuan');
+  for(let r=i+1;r<n;r++){const k=A[r][i]/A[i][i];if(k){for(let c=i;c<n;c++)A[r][c]-=k*A[i][c];b[r]-=k*b[i]}}}
+ const x=Array(n);for(let i=n-1;i>=0;i--){let s=b[i];for(let c=i+1;c<n;c++)s-=A[i][c]*x[c];x[i]=s/A[i][i]}
+ const d=F.map(()=>0);free.forEach((i,j)=>d[i]=x[j]);
+ return{d,R:F.map((v,i)=>K[i].reduce((s,k,j)=>s+k*d[j],0)-v)};
+}
+function section(v){
+ const {s,b,h,t,tf}=v;pos(h);
+ if(s=='lingkaran'){const d=t>0&&t<h/2?h-2*t:0,J=Math.PI*(h**4-d**4)/32;
+  return{A:Math.PI*(h*h-d*d)/4,yb:h/2,I:J/2,J,Q:(h**3-d**3)/12,qt:(h**3-d**3)/12/(h-d),tor:T=>T*h/2/J,w:h,d,boxes:[]}}
+ pos(b);let S,boxes,J,tor;
+ if(s=='kotak'){
+  if(t>0&&2*t<Math.min(b,h)){S=[[b,0,t],[2*t,t,h-t],[b,h-t,h]];boxes=[[-b/2,b/2,0,t],[-b/2,t-b/2,t,h-t],[b/2-t,b/2,t,h-t],[-b/2,b/2,h-t,h]];
+   const x=b-t,y=h-t;J=2*t*x*x*y*y/(x+y);tor=T=>T/(2*x*y*t)}
+  else{S=[[b,0,h]];boxes=[[-b/2,b/2,0,h]];const p=Math.max(b,h),q=Math.min(b,h);J=p*q**3/3*(1-.63*q/p+.052*(q/p)**5);tor=T=>T*(3+1.8*q/p)/(p*q*q)}
+ }else{pos(t,tf,h-(s=='I'?2:1)*tf,b-t);const hw=h-(s=='I'?2:1)*tf,y0=s=='I'?tf:0;
+  S=[[t,y0,y0+hw],[b,h-tf,h]];boxes=[[-t/2,t/2,y0,y0+hw],[-b/2,b/2,h-tf,h]];if(s=='I'){S.unshift([b,0,tf]);boxes.push([-b/2,b/2,0,tf])}
+  J=((s=='I'?2:1)*b*tf**3+hw*t**3)/3;tor=T=>T*Math.max(t,tf)/J}
+ const A=S.reduce((a,[w,p,q])=>a+w*(q-p),0),yb=S.reduce((a,[w,p,q])=>a+w*(q*q-p*p)/2,0)/A,I=S.reduce((a,[w,p,q])=>a+w*((q-yb)**3-(p-yb)**3)/3,0);
+ const Qy=y=>S.reduce((a,[w,p,q])=>q>y?a+w*((q-yb)**2-(Math.max(p,y)-yb)**2)/2:a,0);
+ let qt=0;for(const y of [yb,...range(0,h,400).slice(1,-1)]){const r=S.find(([,p,q])=>y>=p&&y<=q);if(r)qt=Math.max(qt,Qy(y)/r[0])}
+ return{A,yb,I,J,Q:Qy(yb),qt,tor,w:b,boxes};
+}
+const view={a:-.6,p:.45,z:1};
+function draw3d(cv,m){
+ const g=cv.getContext('2d'),L=10,k=1.3/Math.max(m.h,m.S.w),H=m.h*k,faces=[],lines=[];
+ const pr=([x,y,z])=>{x-=L/2;const ca=Math.cos(view.a),sa=Math.sin(view.a),x1=x*ca+z*sa,z1=-x*sa+z*ca,s=62*view.z;return[400+x1*s,225-(y*Math.cos(view.p)-z1*Math.sin(view.p))*s,y*Math.sin(view.p)+z1*Math.cos(view.p)]};
+ const prism=(poly,x0,x1,col,map=(x,[u,v])=>[x,v,u],caps=true)=>{poly.forEach((p,i)=>{const q=poly[(i+1)%poly.length];faces.push([[map(x0,p),map(x1,p),map(x1,q),map(x0,q)],col])});if(caps)faces.push([poly.map(p=>map(x0,p)),col],[poly.map(p=>map(x1,p)),col])};
+ const rect=(a,b,c,d)=>[[a,c],[b,c],[b,d],[a,d]],ring=(r,cu,cv_,n=20)=>range(0,2*Math.PI,n).slice(1).map(t=>[cu+r*Math.cos(t),cv_+r*Math.sin(t)]);
+ for(let i=0;i<20;i++){const x0=i*L/20,x1=x0+L/20;
+  if(m.s=='lingkaran')prism(ring(H/2,0,0),x0,x1,[111,150,200],undefined,false);
+  else for(const [a,b,c,d] of m.S.boxes)prism(rect(a*k,b*k,c*k-H/2,d*k-H/2),x0,x1,[111,150,200],undefined,false)}
+ for(const x of [0,L]){
+  if(m.s=='lingkaran'){faces.push([ring(H/2,0,0).map(([u,v])=>[x,v,u]),[140,180,225]]);if(m.S.d)faces.push([ring(m.S.d*k/2,0,0).map(([u,v])=>[x+(x?.01:-.01),v,u]),[10,18,32]])}
+  else for(const [a,b,c,d] of m.S.boxes)faces.push([rect(a*k,b*k,c*k-H/2,d*k-H/2).map(([u,v])=>[x,v,u]),[140,180,225]])}
+ const X=x=>x/m.L*L,xy=(z0,z1,poly,col)=>prism(poly,z0,z1,col,(z,[x,y])=>[x,y,z]);
+ for(const [type,x] of m.sup){const p=X(x),y=-H/2;
+  if(type=='jepit'){const e=x>m.L/2?.25:-.25;xy(-1,1,rect(Math.min(p,p+e),Math.max(p,p+e),-1.2,1.2),[150,150,160])}
+  else if(type=='sendi')xy(-.5,.5,[[p,y],[p+.35,y-.6],[p-.35,y-.6]],[255,180,84]);
+  else xy(-.5,.5,ring(.28,p,y-.28,12),[120,220,150])}
+ const arrow=(a,b,col)=>{lines.push([[a,b],col]);const A=pr(a),B=pr(b),t=Math.atan2(B[1]-A[1],B[0]-A[0]);lines.push([null,col,[B,...[-.45,.45].map(d=>[B[0]-12*Math.cos(t+d),B[1]-12*Math.sin(t+d)])]])};
+ const top=H/2,wm=Math.max(1e-9,...m.W.flatMap(w=>[Math.abs(w[2]),Math.abs(w[3])]));
+ for(const [x,F,q] of m.P){const r=q*Math.PI/180,s=Math.sign(F)||1,dx=s*Math.cos(r),dy=-s*Math.sin(r),y=dy>0?-top:top;arrow([X(x)-1.7*dx,y-1.7*dy,0],[X(x),y,0],'#ff6b6b')}
+ for(const [a,b,w1,w2] of m.W){const pts=range(0,1,8).map(t=>{const x=X(a+(b-a)*t),w=w1+(w2-w1)*t,y=(w<0?-1:1)*(top+Math.abs(w)/wm);if(Math.abs(w)>1e-9*wm)arrow([x,y,0],[x,Math.sign(y)*top,0],'#ffe066');return[x,y,0]});lines.push([pts,'#ffe066'])}
+ for(const [list,tor,col] of [[m.M,false,'#d59bff'],[m.T,true,'#5ff0d0']])for(const [x,val] of list){const r=top+.45,s=val<0?-1:1;
+  const pts=range(0,1.5*Math.PI,18).map(t=>tor?[X(x),r*Math.sin(s*t),r*Math.cos(s*t)]:[X(x)+r*Math.cos(s*t),r*Math.sin(s*t),0]);lines.push([pts,col]);arrow(pts[17],pts[18],col)}
+ g.clearRect(0,0,800,450);
+ const path=p=>{g.beginPath();p.forEach((q,i)=>i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]))};
+ faces.map(([p,c])=>{const q=p.map(pr);return[q,c,q.reduce((s,a)=>s+a[2],0)/q.length]}).sort((a,b)=>a[2]-b[2]).forEach(([q,c])=>{
+  const n=(q[1][0]-q[0][0])*(q[2][1]-q[0][1])-(q[1][1]-q[0][1])*(q[2][0]-q[0][0]),l=Math.hypot(q[1][0]-q[0][0],q[1][1]-q[0][1])*Math.hypot(q[2][0]-q[0][0],q[2][1]-q[0][1])||1,sh=.55+.45*Math.min(1,Math.abs(n)/l);
+  path(q);g.closePath();g.fillStyle=g.strokeStyle=`rgb(${c.map(v=>v*sh|0)})`;g.lineWidth=1;g.fill();g.stroke()});
+ for(const [p,col,head] of lines){g.strokeStyle=g.fillStyle=col;g.lineWidth=3;path(head||p.map(pr));head?g.fill():g.stroke()}
+}
+function graf(div,title,xs,ys){
+ const c=document.createElement('canvas'),g=c.getContext('2d');c.width=800;c.height=200;c.style.cssText='width:100%;background:#050912;margin-top:6px';div.append(c);
+ const m=Math.max(...ys.map(Math.abs))||1,L=xs.at(-1),P=i=>[30+740*xs[i]/L,110-70*ys[i]/m];
+ g.beginPath();g.moveTo(30,110);ys.forEach((_,i)=>g.lineTo(...P(i)));g.lineTo(770,110);g.fillStyle='#6fd3ff44';g.fill();g.strokeStyle='#6fd3ff';g.stroke();
+ g.fillStyle='#eef3ff';g.font='18px monospace';g.fillText(`${title}   maks ${f(Math.max(...ys))}, min ${f(Math.min(...ys))}`,10,22);
+ const read=e=>{const x=(e.offsetX/c.clientWidth*800-30)/740*L;let i=0;xs.forEach((t,j)=>{if(Math.abs(t-x)<Math.abs(xs[i]-x))i=j});c.title=div.previousSibling.dataset.at=`x = ${f(xs[i])} m: ${f(ys[i])}`;g.clearRect(0,180,800,20);g.fillText(c.title,10,196)};
+ c.onpointerdown=c.onpointermove=read;
+}
+const bm=card('Balok 3D','3D beam builder (material dari tab Mekanika)',[['s','Penampang',['I','T','kotak','lingkaran'],'s'],['L','Panjang batang','6','L','m'],['b','b: lebar / flens (kotak, I, T)','100','L','mm'],['h','h: tinggi, atau diameter luar','200','L','mm'],['t','t: tebal web / dinding (0 = pejal)','8','L','mm'],['tf','tf: tebal flens (I, T)','12','L','mm'],
+ ['sup','Tumpuan: jepit|sendi|rol  x(m). Ujung tanpa tumpuan = bebas','sendi 0\nrol 4.5','a'],['load','Beban: P x kN sudut° (90 = ke bawah) | W x1 x2 w1 w2 (kN/m, + ke bawah) | M x kN·m (+ CCW) | T x kN·m','W 0 4.5 5 5\nP 6 10 90','a']],(v,div)=>{
+ const L=v.L;pos(L);const S=section(v),E=mp('E'),G=mp('G');pos(E,G);
+ const at=x=>{const p=num(x);if(p<0||p>L*(1+1e-9))throw Error('Posisi di luar batang: '+x);return Math.round(p/L*1000)*L/1000};
+ const rows=s=>s.trim().split('\n').filter(Boolean).map(r=>r.trim().split(/\s+/));
+ const sup=rows(v.sup).map(([k,x])=>{if(!['jepit','sendi','rol'].includes(k))throw Error('Tumpuan tidak dikenal: '+k);return[k,at(x)]}),P=[],W=[],M_=[],T=[];
+ for(const [k,...a] of rows(v.load)){const K=k.toUpperCase();
+  if(K=='P')P.push([at(a[0]),num(a[1]),num(a[2]??90)]);else if(K=='W'){const w=[at(a[0]),at(a[1]),num(a[2]),num(a[3]??a[2])];if(w[1]<=w[0])throw Error('W: x2 harus > x1');W.push(w)}
+  else if(K=='M'||K=='T')(K=='M'?M_:T).push([at(a[0]),num(a[1])]);else throw Error('Beban tidak dikenal: '+k)}
+ const X=[...new Set([...range(0,L,40).map(x=>at(x)),...sup.map(s=>s[1]),...[...P,...M_,...T].map(p=>p[0]),...W.flatMap(w=>[w[0],w[1]])])].sort((a,b)=>a-b),n=X.length,id=x=>X.indexOf(x);
+ const Z=m=>Array.from({length:m},()=>Array(m).fill(0)),K=Z(2*n),F=Array(2*n).fill(0),Ka=Z(n),Fa=Array(n).fill(0),Kt=Z(n),Ft=Array(n).fill(0),els=[];
+ for(const [x,p,q] of P){const r=q*Math.PI/180,c=Math.cos(r);F[2*id(x)]-=p*1e3*Math.sin(r);if(Math.abs(c)>1e-9)Fa[id(x)]+=p*1e3*c}
+ for(const [x,m] of M_)F[2*id(x)+1]+=m*1e3;for(const [x,t] of T)Ft[id(x)]+=t*1e3;
+ for(let e=0;e<n-1;e++){
+  const l=X[e+1]-X[e],c=E*S.I/l**3,k=[[12,6*l,-12,6*l],[6*l,4*l*l,-6*l,2*l*l],[-12,-6*l,12,-6*l],[6*l,2*l*l,-6*l,4*l*l]].map(r=>r.map(x=>x*c));
+  let q1=0,q2=0;for(const [a,b,w1,w2] of W)if((X[e]+X[e+1])/2>a&&(X[e]+X[e+1])/2<b){const w=x=>-(w1+(w2-w1)*(x-a)/(b-a))*1e3;q1+=w(X[e]);q2+=w(X[e+1])}
+  const eq=[l*(7*q1+3*q2)/20,l*l*(3*q1+2*q2)/60,l*(3*q1+7*q2)/20,-l*l*(2*q1+3*q2)/60];
+  for(let i=0;i<4;i++){F[2*e+i]+=eq[i];for(let j=0;j<4;j++)K[2*e+i][2*e+j]+=k[i][j]}
+  for(const [A,s] of [[Ka,E*S.A/l],[Kt,G*S.J/l]]){A[e][e]+=s;A[e+1][e+1]+=s;A[e][e+1]-=s;A[e+1][e]-=s}
+  els.push({e,l,k,eq,q1,q2});
+ }
+ const fix=new Set(),fa=new Set(),ft=new Set();
+ for(const [k,x] of sup){const i=id(x);fix.add(2*i);if(k=='jepit'){fix.add(2*i+1);ft.add(i)}if(k!='rol')fa.add(i)}
+ const B=lin(K,F,fix),one=(A,b,fx,msg)=>{if(!b.some(x=>x))return{d:b.map(()=>0),R:b.map(()=>0)};if(!fx.size)throw Error(msg);return lin(A,b,fx)};
+ const Ax=one(Ka,Fa,fa,'Beban miring perlu tumpuan sendi atau jepit'),Tq=one(Kt,Ft,ft,'Torsi perlu minimal satu tumpuan jepit');
+ const xs=[],V=[],Mx=[];let N=0,Tm=0,sg=0;
+ for(const {e,l,k,eq,q1,q2} of els){
+  const q=k.map((r,i)=>r.reduce((s,x,j)=>s+x*B.d[2*e+j],0)-eq[i]),Ne=E*S.A/l*(Ax.d[e+1]-Ax.d[e]);
+  N=Math.max(N,Math.abs(Ne));Tm=Math.max(Tm,Math.abs(G*S.J/l*(Tq.d[e+1]-Tq.d[e])));
+  for(const t of range(0,l,5)){const m=-q[1]+q[0]*t+q1*t*t/2+(q2-q1)*t**3/6/l;xs.push(X[e]+t);V.push((q[0]+q1*t+(q2-q1)*t*t/2/l)/1e3);Mx.push(m/1e3);
+   for(const y of [-S.yb,v.h-S.yb])sg=Math.max(sg,Math.abs(Ne/S.A-m*y/S.I))}
+ }
+ const defl=X.map((_,i)=>B.d[2*i]*1e3),dm=defl.reduce((a,b)=>Math.abs(b)>Math.abs(a)?b:a,0),Vm=Math.max(...V.map(Math.abs))*1e3;
+ const tv=Vm*S.qt/S.I,tt=Tm?S.tor(Tm):0,tau=tv+tt;
+ div.innerHTML='<div class="bar"><button>Isometrik</button><button>Samping</button><button>Penampang</button><button>Zoom +</button><button>Zoom −</button></div><canvas width="800" height="450" style="width:100%;touch-action:none;background:#050912"></canvas>';
+ const cv=div.querySelector('canvas'),model={s:v.s,h:v.h,S,L,sup,P,W,M:M_,T},go=()=>draw3d(cv,model),pts=new Map();
+ div.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{if(i<3)Object.assign(view,[{a:-.6,p:.45,z:1},{a:0,p:0,z:1},{a:-Math.PI/2,p:0,z:3.5}][i]);else view.z*=i==3?1.2:1/1.2;go()});
+ cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY])};
+ cv.onpointerup=cv.onpointercancel=e=>pts.delete(e.pointerId);
+ cv.onpointermove=e=>{const o=pts.get(e.pointerId);if(!o)return;const gap=()=>{const [a,b]=[...pts.values()];return Math.hypot(a[0]-b[0],a[1]-b[1])};
+  if(pts.size==2){const d=gap();pts.set(e.pointerId,[e.clientX,e.clientY]);view.z*=gap()/(d||1)}else{view.a+=(e.clientX-o[0])*.01;view.p=Math.max(-1.5,Math.min(1.5,view.p+(e.clientY-o[1])*.01));pts.set(e.pointerId,[e.clientX,e.clientY])}go()};
+ cv.onwheel=e=>{e.preventDefault();view.z*=e.deltaY<0?1.1:1/1.1;go()};go();
+ graf(div,'SFD (kN)',xs,V);graf(div,'BMD (kN·m)',xs,Mx);graf(div,'Lendutan (mm)',X,defl);
+ const R=sup.map(([k,x])=>{const i=id(x);return `${k} @ ${f(x)} m: Ry = ${f(B.R[2*i]/1e3)} kN (+ atas)`+(k!='rol'?`, Rx = ${f(Ax.R[i]/1e3)} kN`:'')+(k=='jepit'?`, M = ${f(B.R[2*i+1]/1e3)} kN·m, T = ${f(Tq.R[i]/1e3)} kN·m`:'')});
+ return `A = ${f(S.A*1e6)} mm², ȳ = ${f(S.yb*1e3)} mm\nI = ${f(S.I*1e12)} mm⁴, Q(NA) = ${f(S.Q*1e9)} mm³, J = ${f(S.J*1e12)} mm⁴\n\nReaksi:\n${R.join('\n')}\n\nσ maks = ${MPa(sg)}\nτ maks ≤ ${MPa(tau)} (geser ${MPa(tv)} + torsi ${MPa(tt)})\nδ maks = ${f(dm)} mm (− ke bawah)`+warn(sg)+warn(tau,.5);
+});
+bm.style.gridColumn='1/-1';
+const tools=document.createElement('div');tools.className='bar';
+for(const [n,k,line] of [['+ Jepit','sup','jepit 0'],['+ Sendi','sup','sendi 0'],['+ Rol','sup','rol 6'],['+ Terpusat','load','P 3 10 90'],['+ Merata','load','W 0 3 0 8'],['+ Momen','load','M 3 5'],['+ Torsi','load','T 6 1']]){
+ const b=document.createElement('button');b.textContent=n;b.onclick=()=>{const a=bm.querySelector(`[name="${k}"]`);a.value=(a.value.trim()+'\n'+line).trim();bm.querySelector('.go').click()};tools.append(b)}
+bm.querySelector('pre').before(tools);
+bm.onchange=()=>bm.querySelector('.go').click();
+bm.querySelector('.go').click();
+
+/* 3D Beam & Member Builder */
+const bc=document.createElement('div');bc.className='card';bc.style.gridColumn='1/-1';
+bc.innerHTML=`<h3>3D Beam & Member Builder (Euler–Bernoulli, bidang x–y)</h3><canvas id="bv" style="width:100%;height:340px;background:#050912;border-radius:8px;touch-action:none"></canvas>
+<div class="bar"><button data-v="-35,25">Isometrik</button><button data-v="0,0">Samping</button><button data-v="0,90">Atas</button><button data-v="90,0,6">Penampang</button></div>
+<label>Panjang L (m)<span class="r"><input id="bL" value="6"></span></label>
+<label>Penampang<span class="r"><select id="bs">${['persegi','lingkaran','pipa','kotak','I','T'].map(o=>`<option>${o}</option>`).join('')}</select></span></label>
+<label>b, h, t<sub>w</sub> (web/dinding), t<sub>f</sub> dalam mm<span class="r"><input id="bd" value="100 200 10 15"></span></label>
+<label>Tumpuan: jenis x[m] (fixed, pin, roller)<span class="r"><textarea id="bsup" rows="3">pin 0
+roller 6</textarea></span></label>
+<label>Beban: P gaya[kN] x[m] sudut[°, 90=ke bawah] | W w1 w2[kN/m] x1 x2 | M momen[kN·m, ccw +] x<span class="r"><textarea id="bld" rows="4">P 20 2 90
+W 5 10 3 6
+M 10 1</textarea></span></label>
+<div class="bar"><select id="bt">${['fixed 0','pin 0','roller 6','P 10 3 90','W 5 5 1 4','M 10 3'].map(o=>`<option>${o}</option>`).join('')}</select><button id="bta">Tambah baris</button><button class="go" id="bgo">Analisis</button><button id="bcp">Salin hasil</button></div>
+<pre id="bo"></pre><div id="bch"></div>`;
+tab('Mekanika').append(bc);
+function sec(s,b,h,t,tf){
+ pos(h);let S,I,Q,w,c=h/2,J,A,yb=h/2;
+ if(s=='lingkaran'||s=='pipa'){const d=s=='pipa'?h-2*t:0;if(s=='pipa')pos(t,d);A=Math.PI*(h*h-d*d)/4;I=Math.PI*(h**4-d**4)/64;Q=(h**3-d**3)/12;w=h-d;J=2*I}
+ else{pos(b);if(s=='kotak')pos(t,b-2*t,h-2*t);if(s=='I')pos(t,tf,b-t,h-2*tf);if(s=='T')pos(t,tf,b-t,h-tf);
+  S=s=='persegi'?[[b,0,h]]:s=='kotak'?[[b,0,t],[2*t,t,h-t],[b,h-t,h]]:s=='I'?[[b,0,tf],[t,tf,h-tf],[b,h-tf,h]]:[[t,0,h-tf],[b,h-tf,h]];
+  A=S.reduce((a,[u,p,q])=>a+u*(q-p),0);yb=S.reduce((a,[u,p,q])=>a+u*(q*q-p*p)/2,0)/A;c=Math.max(yb,h-yb);
+  I=S.reduce((a,[u,p,q])=>a+u*((q-yb)**3-(p-yb)**3)/3,0);
+  Q=S.reduce((a,[u,p,q])=>q>yb?a+u*((q-yb)**2-(Math.max(p,yb)-yb)**2)/2:a,0);
+  w=S.find(([,p,q])=>yb>=p&&yb<=q)[0];
+  J=s=='persegi'?Math.max(b,h)*Math.min(b,h)**3/3*(1-.63*Math.min(b,h)/Math.max(b,h)):s=='kotak'?4*((b-t)*(h-t))**2*t/(2*(b+h-2*t)):S.reduce((a,[u,p,q])=>a+Math.max(u,q-p)*Math.min(u,q-p)**3/3,0)}
+ return{A,I,Q,w,c,J,yb};
+}
+function model(){
+ const L=num($('#bL').value),[b,h,t,tf]=$('#bd').value.trim().split(/[\s,]+/).map(x=>num(x)/1000),s=$('#bs').value;pos(L);
+ const ck=x=>{if(x<-1e-9||x>L+1e-9)throw Error('Posisi di luar batang (0 s.d. L)');return x};
+ const sup=$('#bsup').value.trim().split('\n').filter(Boolean).map(l=>{const [ty,x]=l.trim().split(/\s+/);if(!['fixed','pin','roller'].includes(ty))throw Error('Jenis tumpuan: fixed, pin, atau roller');return{t:ty,x:ck(num(x))}});
+ const ld=$('#bld').value.trim().split('\n').filter(Boolean).map(l=>{const [ty,...a]=l.trim().split(/\s+/),n=a.map(x=>num(x)),T=ty.toUpperCase();
+  if(T=='P'&&n.length==3)ck(n[1]);else if(T=='W'&&n.length==4){ck(n[2]);ck(n[3]);if(!(n[3]>n[2]))throw Error('W: x2 harus > x1')}else if(T=='M'&&n.length==2)ck(n[1]);else throw Error('Format beban salah: "'+l+'"');return{t:T,a:n}});
+ return{L,s,b,h,t,tf,sup,ld,sc:sec(s,b,h,t,tf)};
+}
+const gs=(A,b)=>{const n=b.length,s=Math.max(...A.map((r,i)=>Math.abs(r[i])));
+ for(let c=0;c<n;c++){let p=c;for(let i=c+1;i<n;i++)if(Math.abs(A[i][c])>Math.abs(A[p][c]))p=i;
+  if(Math.abs(A[p][c])<1e-12*s)throw Error('Struktur tidak stabil: tambahkan tumpuan');
+  [A[c],A[p]]=[A[p],A[c]];[b[c],b[p]]=[b[p],b[c]];
+  for(let i=c+1;i<n;i++){const k=A[i][c]/A[c][c];if(k){for(let j=c;j<n;j++)A[i][j]-=k*A[c][j];b[i]-=k*b[c]}}}
+ const x=Array(n).fill(0);for(let i=n-1;i>=0;i--){let s2=b[i];for(let j=i+1;j<n;j++)s2-=A[i][j]*x[j];x[i]=s2/A[i][i]}return x};
+function fe(L,sup,ld,EI){
+ const rd=x=>Math.round(x*1e6)/1e6,set=new Set([0,L,...sup.map(s=>s.x),...ld.flatMap(l=>l.t=='W'?[l.a[2],l.a[3]]:[l.a[1]])].map(rd));
+ for(let i=1;i<200;i++)set.add(rd(L*i/200));
+ const xs=[...set].sort((a,b)=>a-b),n=xs.length,D=2*n,K=Array.from({length:D},()=>new Array(D).fill(0)),F=new Array(D).fill(0),ks=[],fq=[],ix=x=>xs.indexOf(rd(x));
+ for(let e=0;e<n-1;e++){
+  const l=xs[e+1]-xs[e],c=EI/l**3,k=[[12,6*l,-12,6*l],[6*l,4*l*l,-6*l,2*l*l],[-12,-6*l,12,-6*l],[6*l,2*l*l,-6*l,4*l*l]].map(r=>r.map(v=>v*c)),xm=(xs[e]+xs[e+1])/2;
+  let w=0;for(const q of ld)if(q.t=='W'&&xm>q.a[2]&&xm<q.a[3])w+=(q.a[0]+(q.a[1]-q.a[0])*(xm-q.a[2])/(q.a[3]-q.a[2]))*1e3;
+  const f4=[-w*l/2,-w*l*l/12,-w*l/2,w*l*l/12];ks.push(k);fq.push(f4);
+  for(let i=0;i<4;i++){F[2*e+i]+=f4[i];for(let j=0;j<4;j++)K[2*e+i][2*e+j]+=k[i][j]}}
+ for(const q of ld){if(q.t=='P')F[2*ix(q.a[1])]-=q.a[0]*1e3*Math.sin(q.a[2]*Math.PI/180);if(q.t=='M')F[2*ix(q.a[1])+1]+=q.a[0]*1e3}
+ const fx=new Set();sup.forEach(s=>{fx.add(2*ix(s.x));if(s.t=='fixed')fx.add(2*ix(s.x)+1)});
+ const fr=[...Array(D).keys()].filter(d=>!fx.has(d)),u=new Array(D).fill(0),sol=gs(fr.map(i=>fr.map(j=>K[i][j])),fr.map(i=>F[i]));
+ fr.forEach((d,i)=>u[d]=sol[i]);
+ const rc=d=>K[d].reduce((s,v,j)=>s+v*u[j],0)-F[d];
+ const R=sup.map(s=>({t:s.t,x:s.x,Fy:rc(2*ix(s.x)),Mz:s.t=='fixed'?rc(2*ix(s.x)+1):0})),V=[],M=[];
+ for(let e=0;e<n-1;e++){const ue=u.slice(2*e,2*e+4),fe_=ks[e].map((r,i)=>r.reduce((s,v,j)=>s+v*ue[j],0)-fq[e][i]);
+  V.push([xs[e],fe_[0]],[xs[e+1],-fe_[2]]);M.push([xs[e],-fe_[1]],[xs[e+1],fe_[3]])}
+ return{R,V,M,d:xs.map((x,i)=>[x,u[2*i]*1e3])};
+}
+const chart=(X,Y,t,u)=>{const a=Math.min(0,...Y),b=Math.max(0,...Y),d=b-a||1,sx=v=>10+380*(v-X[0])/(X.at(-1)-X[0]),sy=v=>22+96*(b-v)/d,pts=X.map((x,i)=>`${sx(x)},${sy(Y[i])}`).join(' ');
+ return `<svg viewBox="0 0 400 130"><text x="10" y="13" fill="#6fd3ff" font-size="11">${t} (${u}): maks ${f(b)}, min ${f(a)}</text><line x1="10" x2="390" y1="${sy(0)}" y2="${sy(0)}" stroke="#567"/><polygon points="${sx(X[0])},${sy(0)} ${pts} ${sx(X.at(-1))},${sy(0)}" fill="#6fd3ff44" stroke="#6fd3ff"/></svg>`};
+function run(){
+ const m=model(),{I,Q,w,c,A,J,yb}=m.sc,r=fe(m.L,m.sup,m.ld,mp('E')*I),mx=a=>a.reduce((p,v)=>Math.abs(v[1])>Math.abs(p[1])?v:p);
+ const V=mx(r.V),Mo=mx(r.M),d=mx(r.d),sg=Mo[1]*c/I,ta=V[1]*Q/I/w;
+ $('#bo').textContent=`Properti: A = ${f(A*1e6)} mm², ȳ = ${mm(yb)}, I = ${f(I*1e12)} mm⁴, Q = ${f(Q*1e9)} mm³, J ≈ ${f(J*1e12)} mm⁴\n\nReaksi:\n`+r.R.map(s=>`${s.t} x=${f(s.x)} m: Ry = ${f(s.Fy/1e3)} kN`+(s.t=='fixed'?`, Mz = ${f(s.Mz/1e3)} kN·m`:'')).join('\n')+`\n\n|V|max = ${f(Math.abs(V[1])/1e3)} kN (x=${f(V[0])} m)\n|M|max = ${f(Math.abs(Mo[1])/1e3)} kN·m (x=${f(Mo[0])} m)\nσmax = ${MPa(sg)}\nτmax = ${MPa(ta)}\nδmax = ${f(d[1])} mm (x=${f(d[0])} m)`+warn(sg)+warn(ta,.5);
+ $('#bo').innerHTML=lt(esc($('#bo').textContent));$('#bch').innerHTML=chart(r.V.map(p=>p[0]),r.V.map(p=>p[1]/1e3),'SFD','kN')+chart(r.M.map(p=>p[0]),r.M.map(p=>p[1]/1e3),'BMD','kN·m')+chart(r.d.map(p=>p[0]),r.d.map(p=>p[1]),'Lendutan','mm');
+ redraw();
+}
+let yaw=-35,pitch=25,zm=1;const cv=$('#bv');
+function outline(s,b,h,t,tf){
+ const R=(w,y)=>[[-w/2,-y/2],[w/2,-y/2],[w/2,y/2],[-w/2,y/2]],C=r=>Array.from({length:24},(_,i)=>[r*Math.cos(i*Math.PI/12),r*Math.sin(i*Math.PI/12)]),H=h/2,B=b/2,T=t/2;
+ return s=='persegi'?[R(b,h)]:s=='lingkaran'?[C(H)]:s=='pipa'?[C(H),C(H-t)]:s=='kotak'?[R(b,h),R(b-2*t,h-2*t)]:s=='I'?[[[-B,-H],[B,-H],[B,-H+tf],[T,-H+tf],[T,H-tf],[B,H-tf],[B,H],[-B,H],[-B,H-tf],[-T,H-tf],[-T,-H+tf],[-B,-H+tf]]]:[[[-B,H],[B,H],[B,H-tf],[T,H-tf],[T,-H],[-T,-H],[-T,H-tf],[-B,H-tf]]];
+}
+function draw(){
+ const W0=cv.clientWidth;if(!W0)return;
+ const r=devicePixelRatio||1,W=cv.width=W0*r,H=cv.height=cv.clientHeight*r,g=cv.getContext('2d'),m=model(),L=m.L,s=Math.min(W*.85/L,H*1.1/L)*zm,a=yaw*Math.PI/180,q=pitch*Math.PI/180;
+ const pt=(x,y,z)=>{x-=L/2;const X=x*Math.cos(a)+z*Math.sin(a),Z=-x*Math.sin(a)+z*Math.cos(a);return[W/2+X*s,H/2-(y*Math.cos(q)+Z*Math.sin(q))*s]};
+ g.lineWidth=1.4*r;
+ const ln=(p,u,c)=>{g.strokeStyle=c;g.beginPath();g.moveTo(...pt(...p));g.lineTo(...pt(...u));g.stroke()};
+ const loop=(P,c,cl)=>{g.strokeStyle=c;g.beginPath();P.forEach((p,i)=>g[i?'lineTo':'moveTo'](...pt(...p)));cl&&g.closePath();g.stroke()};
+ const ar=(x0,y0,x1,y1,c)=>{ln([x0,y0,0],[x1,y1,0],c);const d=Math.hypot(x1-x0,y1-y0)||1,u=[(x1-x0)/d,(y1-y0)/d],hs=.04*L;for(const e of[.45,-.45]){const co=Math.cos(e),si=Math.sin(e);ln([x1,y1,0],[x1-hs*(u[0]*co-u[1]*si),y1-hs*(u[0]*si+u[1]*co),0],c)}};
+ const dm=m.s=='lingkaran'||m.s=='pipa'?m.h:Math.max(m.b,m.h),k=.14*L/dm,hd=m.h*k/2,al=.18*L,ps=outline(m.s,m.b,m.h,m.t,m.tf);
+ ps.forEach(P=>{loop(P.map(([z,y])=>[0,y*k,z*k]),'#6fd3ff',1);loop(P.map(([z,y])=>[L,y*k,z*k]),'#6fd3ff',1);P.forEach(([z,y],i)=>i%(P.length>12?3:1)||ln([0,y*k,z*k],[L,y*k,z*k],'#2f5f84'))});
+ for(const sp of m.sup){const x=sp.x,c='#b9ffce';
+  if(sp.t=='fixed'){const e=2*hd;loop([[x,-e,-e],[x,e,-e],[x,e,e],[x,-e,e]],c,1);ln([x,-e,-e],[x,e,e],c);ln([x,e,-e],[x,-e,e],c)}
+  else{const p=.04*L,y2=-hd-p,A=[x,-hd,0],B=[[x-p,y2,-p],[x+p,y2,-p],[x+p,y2,p],[x-p,y2,p]];B.forEach(v=>ln(A,v,c));loop(B,c,1);
+   if(sp.t=='roller')loop(Array.from({length:17},(_,i)=>[x+.02*L*Math.cos(i*Math.PI/8),y2-.02*L-.02*L*Math.sin(i*Math.PI/8),0]),c,1)}}
+ const wm=Math.max(...m.ld.filter(l=>l.t=='W').flatMap(l=>[Math.abs(l.a[0]),Math.abs(l.a[1])]),1e-9);
+ for(const l of m.ld){
+  if(l.t=='P'){const th=l.a[2]*Math.PI/180,d=[Math.cos(th),-Math.sin(th)];ar(l.a[1]-d[0]*al,hd-d[1]*al,l.a[1],hd,'#ffb454')}
+  if(l.t=='W'){const [w1,w2,x1,x2]=l.a,tails=[];for(let i=0;i<=8;i++){const x=x1+(x2-x1)*i/8,w=w1+(w2-w1)*i/8,sg=Math.sign(w)||1,h=al*Math.abs(w)/wm,y0=sg*hd;tails.push([x,y0+sg*h,0]);ar(x,y0+sg*h,x,y0,'#ffb454')}loop(tails,'#ffb454')}
+  if(l.t=='M'){const A=Array.from({length:15},(_,i)=>[l.a[1]+2.2*hd*Math.cos((40+i*20)*Math.PI/180),2.2*hd*Math.sin((40+i*20)*Math.PI/180)]);if(l.a[0]<0)A.reverse();loop(A.map(p=>[p[0],p[1],0]),'#ff7ab6');ar(...A.at(-2),...A.at(-1),'#ff7ab6')}}
+}
+function redraw(){try{draw()}catch(e){const g=cv.getContext('2d');g.clearRect(0,0,cv.width,cv.height);g.fillStyle='#ffb454';g.font='14px sans-serif';g.fillText('⚠ '+e.message,10,24)}}
+let drag;cv.onpointerdown=e=>{drag=e;cv.setPointerCapture(e.pointerId)};cv.onpointerup=()=>drag=null;
+cv.onpointermove=e=>{if(!drag)return;yaw+=(e.clientX-drag.clientX)*.5;pitch=Math.max(-90,Math.min(90,pitch+(e.clientY-drag.clientY)*.5));drag=e;redraw()};
+cv.addEventListener('wheel',e=>{e.preventDefault();zm*=e.deltaY<0?1.1:.9;redraw()},{passive:false});
+bc.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{[yaw,pitch,zm=1]=b.dataset.v.split(',').map(Number);redraw()});
+bc.oninput=redraw;window.addEventListener('resize',redraw);
+$('#bta').onclick=()=>{const l=$('#bt').value,t=/^(fixed|pin|roller)/.test(l)?$('#bsup'):$('#bld');t.value=(t.value.trim()+'\n'+l).trim();redraw()};
+$('#bgo').onclick=()=>{try{run()}catch(e){$('#bo').textContent='⚠ '+e.message;$('#bch').innerHTML=''}};
+$('#bcp').onclick=()=>copy($('#bo').textContent);
+setTimeout(redraw,0);
+
+/* Keypad & simbol */
+document.addEventListener('focusin',e=>{if(e.target.matches('textarea,input:not([type=range]):not(#pr)'))last=e.target});
+const ins=(t,k)=>{let a=t.selectionStart??t.value.length,z=t.selectionEnd??a;if(k=='⌫'&&a==z)a=Math.max(0,a-1);t.setRangeText(k=='⌫'?'':k,a,z,'end');t.focus();t.dispatchEvent(new Event('input',{bubbles:true}))};
+const mk=(p,l,fn,c)=>{const b=document.createElement('button');b.textContent=l;if(c)b.className=c;b.onpointerdown=e=>e.preventDefault();b.onclick=fn;p.append(b)};
+const KM={sin:'sin(',cos:'cos(',tan:'tan(',ln:'ln(',log:'log10(','√':'sqrt(','sin⁻¹':'asin(','cos⁻¹':'acos(','tan⁻¹':'atan(','eˣ':'exp(','10ˣ':'10^(','ⁿ√':'nthRoot(','n!':'!','÷':'/','×':'*','−':'-','x²':'^2','xʸ':'^',ANS:'ans'};
+'sin cos tan ln log √ sin⁻¹ cos⁻¹ tan⁻¹ eˣ 10ˣ ⁿ√ π e i x y n! 7 8 9 ÷ AC ⌫ 4 5 6 × ( ) 1 2 3 − x² xʸ 0 . % + ANS ='.split(' ').forEach((k,i)=>mk(calc.querySelector('.keys'),k,()=>{
+ const inp=calc.querySelector('input');if(k=='=')exec();else if(k=='AC'){inp.value='';calc.querySelector('pre').textContent='0'}else ins(inp,KM[k]||k)},i<18?'s':k=='='?'go':/\d|\./.test(k)?'n':'o'));
+'σ τ δ Δ ε γ θ φ ω α β λ μ ν ρ η π Σ ψ ξ ζ κ χ Ω Φ Θ Γ Λ _ , = ( ) ^'.split(' ').forEach(k=>mk($('#pad'),k,()=>ins(last||calc.querySelector('input'),k)));
+$('#kb').onclick=()=>{$('#pad').classList.toggle('off');document.body.classList.toggle('pad')};
+$('#gear').onclick=()=>$('#fmt').toggleAttribute('hidden');
+document.querySelectorAll('#seg button').forEach(b=>b.onclick=()=>{$('#ang').value=b.textContent;document.querySelectorAll('#seg button').forEach(x=>x.classList.toggle('on',x==b))});
+$('#nav button').click();
+if(!M)calc.querySelector('pre').textContent='Mode offline: hanya aritmetika real. CAS, kompleks, eigen, dan grafik nonaktif.';
+</script>
+</body></html>
